@@ -480,7 +480,6 @@ class MyTheme {
       shadowColor: Colors.transparent,
     ),
     dialogTheme: DialogTheme(
-      backgroundColor: Color(0xFF161B22),
       elevation: 18,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16.0),

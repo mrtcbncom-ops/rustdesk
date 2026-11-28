@@ -49,7 +49,10 @@ fn validate_install_app_name(app_name: &str) -> ResultType<()> {
     let valid_first =
         first.is_ascii_alphanumeric() || first == b'_' || (cfg!(windows) && first == b'-');
     if !valid_first
-        || !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        || app_name.ends_with(' ')
+        || !bytes.all(|byte| {
+            byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b' '
+        })
     {
         let valid_prefix = if cfg!(windows) {
             "a letter, number, underscore, or hyphen"
@@ -57,7 +60,7 @@ fn validate_install_app_name(app_name: &str) -> ResultType<()> {
             "a letter, number, or underscore"
         };
         hbb_common::bail!(
-            "Application name must start with {valid_prefix} and contain only letters, numbers, hyphens, and underscores."
+            "Application name must start with {valid_prefix} and contain only letters, numbers, spaces, hyphens, and underscores."
         );
     }
     Ok(())
@@ -258,6 +261,7 @@ mod tests {
     fn install_app_names_enforce_ascii_command_safety() {
         for app_name in [
             "RustDesk",
+            "Metsim Destek",
             "RustDesk-2",
             "A",
             "A-0",
@@ -267,7 +271,7 @@ mod tests {
         ] {
             assert!(validate_install_app_name(app_name).is_ok(), "{app_name}");
         }
-        for app_name in ["", "Rust.Desk", "Rust Desk", "RüstDesk", "RustDesk;touch"] {
+        for app_name in ["", "Rust.Desk", "RustDesk ", " RustDesk", "RüstDesk", "RustDesk;touch"] {
             assert!(validate_install_app_name(app_name).is_err(), "{app_name}");
         }
 

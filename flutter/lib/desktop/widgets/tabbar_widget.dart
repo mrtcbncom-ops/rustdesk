@@ -653,9 +653,9 @@ class _DesktopTabState extends State<DesktopTab>
                         ),
                         Offstage(
                             offstage: !showTitle,
-                            child: const Text(
-                              "RustDesk",
-                              style: TextStyle(fontSize: 13),
+                            child: Text(
+                              bind.mainGetAppNameSync(),
+                              style: const TextStyle(fontSize: 13),
                             ).marginOnly(left: 2))
                       ]).marginOnly(
                         left: 5,
@@ -1482,15 +1482,15 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
 
   static const dark = TabbarTheme(
       selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color.fromARGB(255, 30, 65, 98),
-      selectedTextColor: Colors.white,
-      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),
-      selectedIconColor: Color.fromARGB(255, 192, 192, 192),
-      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),
-      dividerColor: Color.fromARGB(255, 64, 64, 64),
-      hoverColor: Colors.black26,
-      closeHoverColor: Colors.black,
-      selectedTabBackgroundColor: Colors.black26);
+      unSelectedTabIconColor: Color(0xFF484F58),
+      selectedTextColor: Color(0xFFF0F6FC),
+      unSelectedTextColor: Color(0xFF8B949E),
+      selectedIconColor: Color(0xFFF0F6FC),
+      unSelectedIconColor: Color(0xFF8B949E),
+      dividerColor: Color(0xFF30363D),
+      hoverColor: Color(0xFF21262D),
+      closeHoverColor: Color(0xFF30363D),
+      selectedTabBackgroundColor: Color(0xFF0D1117));
 
   @override
   ThemeExtension<TabbarTheme> copyWith({

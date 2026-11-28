@@ -38,11 +38,11 @@ class PeerTabModel with ChangeNotifier {
     IconFont.deviceGroupFill,
   ];
   List<bool> isEnabled = List.from([
-    true,
-    true,
-    !isWeb && bind.mainGetLocalOption(key: "disable-discovery-panel") != "Y",
-    !(bind.isDisableAb() || bind.isDisableAccount()),
-    !(bind.isDisableGroupPanel() || bind.isDisableAccount()),
+    true, // Recent sessions
+    true, // Favorites
+    false, // Discovered (hidden for simplified Metsim Destek UI)
+    false, // Address book (hidden for simplified Metsim Destek UI)
+    false, // Accessible devices (hidden for simplified Metsim Destek UI)
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
   List<bool> get isVisibleEnabled => () {

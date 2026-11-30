@@ -659,6 +659,12 @@ impl AudioEncoder {
 }
 
 fn send_f32(data: &[f32], encoder: &mut AudioEncoder, sp: &GenericService) {
+    // Metsim Destek: instant microphone mute during active voice calls.
+    if VOICE_CALL_INPUT_DEVICE.lock().unwrap().is_some()
+        && hbb_common::config::LocalConfig::get_option("voice-call-muted") == "Y"
+    {
+        return;
+    }
     if !encoder.should_encode(data) {
         return;
     }

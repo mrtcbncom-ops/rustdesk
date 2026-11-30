@@ -770,6 +770,103 @@ static void TeardownEventTapOnMainThread() {
     }
 }
 
+// MetDesk: fullscreen privacy overlay windows with Metsim logo (excluded from screen capture)
+static NSMutableArray *g_privacyOverlayWindows = nil;
+
+static void ShowPrivacyLogoOverlaysOnMainThread() {
+    void (^showBlock)(void) = ^{
+        if (g_privacyOverlayWindows != nil) {
+            return;
+        }
+        g_privacyOverlayWindows = [[NSMutableArray alloc] init];
+        NSImage *logoImage = nil;
+        NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
+        if (bundlePath != nil) {
+            NSString *logoPath = [bundlePath stringByAppendingPathComponent:
+                @"Contents/Frameworks/App.framework/Resources/flutter_assets/assets/logo_dark.png"];
+            if ([[NSFileManager defaultManager] fileExistsAtPath:logoPath]) {
+                logoImage = [[[NSImage alloc] initWithContentsOfFile:logoPath] autorelease];
+            }
+        }
+        if (logoImage == nil) {
+            logoImage = [NSApp applicationIconImage];
+        }
+
+        NSColor *bgColor = [NSColor colorWithSRGBRed:0.051 green:0.067 blue:0.090 alpha:1.0];
+        for (NSScreen *screen in [NSScreen screens]) {
+            NSRect frame = [screen frame];
+            NSWindow *win = [[NSWindow alloc]
+                initWithContentRect:frame
+                          styleMask:NSWindowStyleMaskBorderless
+                            backing:NSBackingStoreBuffered
+                              defer:NO];
+            [win setBackgroundColor:bgColor];
+            [win setOpaque:YES];
+            [win setLevel:CGShieldingWindowLevel()];
+            [win setSharingType:NSWindowSharingNone];
+            [win setCollectionBehavior:
+                NSWindowCollectionBehaviorCanJoinAllSpaces |
+                NSWindowCollectionBehaviorFullScreenAuxiliary |
+                NSWindowCollectionBehaviorStationary];
+            [win setReleasedWhenClosed:NO];
+
+            NSView *content = [win contentView];
+            CGFloat cx = frame.size.width / 2.0;
+            CGFloat cy = frame.size.height / 2.0;
+
+            if (logoImage != nil) {
+                CGFloat imgW = 360.0;
+                CGFloat imgH = 110.0;
+                NSImageView *iv = [[[NSImageView alloc]
+                    initWithFrame:NSMakeRect(cx - imgW / 2.0, cy - 10.0, imgW, imgH)] autorelease];
+                [iv setImage:logoImage];
+                [iv setImageScaling:NSImageScaleProportionallyUpOrDown];
+                [content addSubview:iv];
+            }
+
+            NSTextField *label = [[[NSTextField alloc]
+                initWithFrame:NSMakeRect(cx - 260.0, cy - 68.0, 520.0, 36.0)] autorelease];
+            [label setStringValue:@"MetDesk — Privacy Mode Active"];
+            [label setBezeled:NO];
+            [label setDrawsBackground:NO];
+            [label setEditable:NO];
+            [label setSelectable:NO];
+            [label setAlignment:NSTextAlignmentCenter];
+            [label setTextColor:[NSColor colorWithSRGBRed:0.94 green:0.96 blue:0.99 alpha:0.92]];
+            [label setFont:[NSFont systemFontOfSize:20.0 weight:NSFontWeightSemibold]];
+            [content addSubview:label];
+
+            [win orderFrontRegardless];
+            [g_privacyOverlayWindows addObject:win];
+            [win release];
+        }
+    };
+    if ([NSThread isMainThread]) {
+        showBlock();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), showBlock);
+    }
+}
+
+static void HidePrivacyLogoOverlaysOnMainThread() {
+    void (^hideBlock)(void) = ^{
+        if (g_privacyOverlayWindows != nil) {
+            for (NSWindow *win in g_privacyOverlayWindows) {
+                [win orderOut:nil];
+                [win close];
+            }
+            [g_privacyOverlayWindows removeAllObjects];
+            [g_privacyOverlayWindows release];
+            g_privacyOverlayWindows = nil;
+        }
+    };
+    if ([NSThread isMainThread]) {
+        hideBlock();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), hideBlock);
+    }
+}
+
 // Internal function to turn off privacy mode without acquiring the mutex
 // Must be called while holding g_privacyModeMutex
 static bool TurnOffPrivacyModeInternal() {
@@ -780,15 +877,16 @@ static bool TurnOffPrivacyModeInternal() {
     // 1. Unregister display reconfiguration callback
     CGDisplayRemoveReconfigurationCallback(DisplayReconfigurationCallback, NULL);
     
-    // 2. Input - restore (tear down EventTap on main thread)
+    // 2. Hide MetDesk privacy logo overlays
+    HidePrivacyLogoOverlaysOnMainThread();
+
+    // 3. Input - restore (tear down EventTap on main thread)
     TeardownEventTapOnMainThread();
 
-    // 3. Gamma - restore using UUID to find current DisplayID
+    // 4. Gamma - restore using UUID to find current DisplayID
     bool restoreSuccess = RestoreAllGammas();
     
-    // 4. Fallback: Always call CGDisplayRestoreColorSyncSettings as a safety net
-    // This ensures displays return to normal even if our restoration failed or
-    // if the system (ColorSync/Night Shift) modified gamma during privacy mode
+    // 5. Fallback: Always call CGDisplayRestoreColorSyncSettings as a safety net
     CGDisplayRestoreColorSyncSettings();
     
     // Clean up
@@ -830,94 +928,9 @@ extern "C" bool MacSetPrivacyMode(bool on) {
             return false;
         }
 
-        // 2. Register display reconfiguration callback to handle hot-plug events
-        CGDisplayRegisterReconfigurationCallback(DisplayReconfigurationCallback, NULL);
+        // 2. Show fullscreen MetDesk logo privacy overlay (excluded from screen capture)
+        ShowPrivacyLogoOverlaysOnMainThread();
 
-        // 3. Gamma Blackout
-        uint32_t count = 0;
-        CGGetOnlineDisplayList(0, NULL, &count);
-        std::vector<CGDirectDisplayID> displays(count);
-        CGGetOnlineDisplayList(count, displays.data(), &count);
-
-        uint32_t blackoutSuccessCount = 0;
-        uint32_t blackoutAttemptCount = 0;
-
-        for (uint32_t i = 0; i < count; i++) {
-            CGDirectDisplayID d = displays[i];
-            std::string uuid = GetDisplayUUID(d);
-            
-            if (uuid.empty()) {
-                NSLog(@"MacSetPrivacyMode: Failed to get UUID for display %u, privacy mode requires all displays", (unsigned)d);
-                // Privacy mode requires ALL connected displays to be successfully blacked out 
-                // to ensure user privacy. If we can't identify a display (no UUID), 
-                // we can't safely manage its state or restore it later.
-                // Therefore, we must abort the entire operation and clean up any resources
-                // already allocated (like event taps and reconfiguration callbacks).
-                CGDisplayRemoveReconfigurationCallback(DisplayReconfigurationCallback, NULL);
-                TeardownEventTapOnMainThread();
-                // Restore gamma for displays that were already blacked out before this failure
-                if (!RestoreAllGammas()) {
-                    // If any display failed to restore, use system reset as fallback
-                    CGDisplayRestoreColorSyncSettings();
-                }
-                g_originalGammas.clear();
-                return false;
-            }
-            
-            // Save original gamma using UUID as key (stable across reconnections)
-            if (g_originalGammas.find(uuid) == g_originalGammas.end()) {
-                uint32_t capacity = CGDisplayGammaTableCapacity(d);
-                if (capacity > 0) {
-                    std::vector<CGGammaValue> red(capacity), green(capacity), blue(capacity);
-                    uint32_t sampleCount = 0;
-                    if (CGGetDisplayTransferByTable(d, capacity, red.data(), green.data(), blue.data(), &sampleCount) == kCGErrorSuccess) {
-                        std::vector<CGGammaValue> all;
-                        all.insert(all.end(), red.begin(), red.begin() + sampleCount);
-                        all.insert(all.end(), green.begin(), green.begin() + sampleCount);
-                        all.insert(all.end(), blue.begin(), blue.begin() + sampleCount);
-                        g_originalGammas[uuid] = all;
-                    } else {
-                        NSLog(@"MacSetPrivacyMode: Failed to get gamma table for display %u (UUID: %s)", (unsigned)d, uuid.c_str());
-                    }
-                } else {
-                    NSLog(@"MacSetPrivacyMode: Display %u (UUID: %s) has zero gamma table capacity, not supported", (unsigned)d, uuid.c_str());
-                }
-            }
-
-            // Set to black only if we have saved original gamma for this display
-            if (g_originalGammas.find(uuid) != g_originalGammas.end()) {
-                uint32_t capacity = CGDisplayGammaTableCapacity(d);
-                if (capacity > 0) {
-                    std::vector<CGGammaValue> zeros(capacity, 0.0f);
-                    blackoutAttemptCount++;
-                    CGError error = CGSetDisplayTransferByTable(d, capacity, zeros.data(), zeros.data(), zeros.data());
-                    if (error != kCGErrorSuccess) {
-                        NSLog(@"MacSetPrivacyMode: Failed to blackout display (ID: %u, UUID: %s, error: %d)", (unsigned)d, uuid.c_str(), error);
-                    } else {
-                        blackoutSuccessCount++;
-                    }
-                } else {
-                    NSLog(@"MacSetPrivacyMode: Display %u (UUID: %s) has zero gamma table capacity for blackout", (unsigned)d, uuid.c_str());
-                }
-            }
-        }
-        
-        // Return false if any display failed to blackout - privacy mode requires ALL displays to be blacked out
-        if (blackoutAttemptCount > 0 && blackoutSuccessCount < blackoutAttemptCount) {
-            NSLog(@"MacSetPrivacyMode: Failed to blackout all displays (%u/%u succeeded)", blackoutSuccessCount, blackoutAttemptCount);
-            // Clean up: unregister callback and disable event tap since we're failing
-            CGDisplayRemoveReconfigurationCallback(DisplayReconfigurationCallback, NULL);
-            TeardownEventTapOnMainThread();
-            // Restore gamma for displays that were successfully blacked out
-            if (!RestoreAllGammas()) {
-                // If any display failed to restore, use system reset as fallback
-                NSLog(@"Some displays failed to restore gamma during cleanup, using CGDisplayRestoreColorSyncSettings as fallback");
-                CGDisplayRestoreColorSyncSettings();
-            }
-            g_originalGammas.clear();
-            return false;
-        }
-        
         g_privacyModeActive = true;
         return true;
 

@@ -840,11 +840,12 @@ def build_flutter_dmg(version, features):
     mac_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
     system2(
         f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
-    system2('cp -rf ../target/release/service "./build/macos/Build/Products/Release/Metsim Destek.app/Contents/MacOS/"')
+    system2('cp -rf ../target/release/service "./build/macos/Build/Products/Release/MetDesk.app/Contents/MacOS/"')
+    system2('codesign --force --deep --sign - "./build/macos/Build/Products/Release/MetDesk.app"')
     '''
     system2(
-        "create-dmg --volname \"Metsim Destek Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon \"Metsim Destek.app\" 200 190 --hide-extension \"Metsim Destek.app\" \"Metsim Destek.dmg\" \"./build/macos/Build/Products/Release/Metsim Destek.app\"")
-    os.rename("Metsim Destek.dmg", f"../Metsim-Destek-{version}.dmg")
+        "create-dmg --volname \"MetDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon \"MetDesk.app\" 200 190 --hide-extension \"MetDesk.app\" \"MetDesk.dmg\" \"./build/macos/Build/Products/Release/MetDesk.app\"")
+    os.rename("MetDesk.dmg", f"../MetDesk-{version}.dmg")
     '''
     os.chdir("..")
 
@@ -1006,25 +1007,25 @@ def main():
             system2('cargo --locked bundle --release --features ' + features)
             if osx:
                 system2(
-                    'strip "target/release/bundle/osx/Metsim Destek.app/Contents/MacOS/rustdesk"')
+                    'strip "target/release/bundle/osx/MetDesk.app/Contents/MacOS/rustdesk"')
                 system2(
-                    'cp libsciter.dylib "target/release/bundle/osx/Metsim Destek.app/Contents/MacOS/"')
+                    'cp libsciter.dylib "target/release/bundle/osx/MetDesk.app/Contents/MacOS/"')
                 # https://github.com/sindresorhus/create-dmg
                 system2('/bin/rm -rf *.dmg')
                 pa = os.environ.get('P')
                 if pa:
                     system2('''
-    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/Metsim Destek.app/Contents/MacOS/"*
-    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/Metsim Destek.app"
+    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/MetDesk.app/Contents/MacOS/"*
+    codesign -s "Developer ID Application: {0}" --force --options runtime  "./target/release/bundle/osx/MetDesk.app"
     '''.format(pa))
                 system2(
-                    'create-dmg "Metsim Destek %s.dmg" "target/release/bundle/osx/Metsim Destek.app"' % version)
-                os.rename('Metsim Destek %s.dmg' %
-                          version, 'Metsim-Destek-%s.dmg' % version)
+                    'create-dmg "MetDesk %s.dmg" "target/release/bundle/osx/MetDesk.app"' % version)
+                os.rename('MetDesk %s.dmg' %
+                          version, 'MetDesk-%s.dmg' % version)
                 if pa:
                     system2('''
-    codesign -s "Developer ID Application: {0}" --force --options runtime ./Metsim-Destek-{1}.dmg
-    rcodesign notary-submit --api-key-path ../.p12/api-key.json  --staple Metsim-Destek-{1}.dmg
+    codesign -s "Developer ID Application: {0}" --force --options runtime ./MetDesk-{1}.dmg
+    rcodesign notary-submit --api-key-path ../.p12/api-key.json  --staple MetDesk-{1}.dmg
     '''.format(pa, version))
                 else:
                     print('Not signed')

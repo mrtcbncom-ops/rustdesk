@@ -892,6 +892,8 @@ class _CmControlPanel extends StatelessWidget {
           offstage: !client.inVoiceCall,
           child: Row(
             children: [
+              _CmVoiceMuteButton(),
+              const SizedBox(width: 6),
               Expanded(
                 child: buildButton(context,
                     color: MyTheme.accent,
@@ -1225,7 +1227,57 @@ class _CmControlPanel extends StatelessWidget {
   }
 
   void closeVoiceCall() {
+    bind.mainSetLocalOption(key: 'voice-call-muted', value: 'N');
     bind.cmCloseVoiceCall(id: client.id);
+  }
+}
+
+class _CmVoiceMuteButton extends StatefulWidget {
+  const _CmVoiceMuteButton();
+
+  @override
+  State<_CmVoiceMuteButton> createState() => _CmVoiceMuteButtonState();
+}
+
+class _CmVoiceMuteButtonState extends State<_CmVoiceMuteButton> {
+  late bool _muted;
+
+  @override
+  void initState() {
+    super.initState();
+    _muted = bind.mainGetLocalOption(key: 'voice-call-muted') == 'Y';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: _muted
+          ? translate('Unmute microphone')
+          : translate('Mute microphone'),
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor:
+              _muted ? const Color(0xFFDA3633) : const Color(0xFF2EA043),
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        ),
+        onPressed: () {
+          setState(() {
+            _muted = !_muted;
+          });
+          bind.mainSetLocalOption(
+              key: 'voice-call-muted', value: _muted ? 'Y' : 'N');
+        },
+        icon: Icon(
+          _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+          size: 16,
+        ),
+        label: Text(
+          _muted ? translate('Muted') : translate('Mute'),
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
+    );
   }
 }
 

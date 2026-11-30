@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Metsim" "\0"
-            VALUE "FileDescription", "Metsim Destek Remote Desktop" "\0"
+            VALUE "FileDescription", "MetDesk Remote Desktop" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "Metsim Destek" "\0"
+            VALUE "InternalName", "MetDesk" "\0"
             VALUE "LegalCopyright", "Copyright © 2026 Metsim. All rights reserved." "\0"
-            VALUE "OriginalFilename", "Metsim Destek.exe" "\0"
-            VALUE "ProductName", "Metsim Destek" "\0"
+            VALUE "OriginalFilename", "MetDesk.exe" "\0"
+            VALUE "ProductName", "MetDesk" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

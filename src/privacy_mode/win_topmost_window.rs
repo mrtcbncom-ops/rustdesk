@@ -129,6 +129,7 @@ impl PrivacyMode for PrivacyModeImpl {
         state: Option<PrivacyModeState>,
     ) -> ResultType<()> {
         self.check_off_conn_id(conn_id)?;
+        super::win_logo_overlay::hide();
         super::win_input::unhook()?;
         let hwnds = find_privacy_hwnds()?;
         let hide_result = set_privacy_windows_visible(&hwnds, false);
@@ -360,6 +361,7 @@ impl PrivacyModeImpl {
                 };
                 self.conn_id = conn_id;
                 self.hwnd = *hwnd as _;
+                super::win_logo_overlay::show();
                 Ok(())
             }
             Err(e) => {

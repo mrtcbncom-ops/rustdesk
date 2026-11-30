@@ -23,6 +23,7 @@ import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
+import '../pages/conference_page.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
 
@@ -849,6 +850,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
+      toolbarItems.add(_ConferenceMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
@@ -2891,6 +2893,29 @@ class _ChatMenuState extends State<_ChatMenu> {
   }
 }
 
+class _ConferenceMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _ConferenceMenu({
+    Key? key,
+    required this.id,
+    required this.ffi,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _IconMenuButton(
+      tooltip: 'Conference Mode',
+      icon: Icons.groups_rounded,
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+      onPressed: () {
+        ConferenceDialog.show(context, peerId: id, activeFfi: ffi);
+      },
+    );
+  }
+}
+
 class _VoiceCallMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
@@ -2933,7 +2958,10 @@ class _VoiceCallMenu extends StatelessWidget {
         Divider(),
         MenuButton(
           child: Text(translate('Stop voice call')),
-          onPressed: () => bind.sessionCloseVoiceCall(sessionId: ffi.sessionId),
+          onPressed: () {
+            bind.mainSetLocalOption(key: 'voice-call-muted', value: 'N');
+            bind.sessionCloseVoiceCall(sessionId: ffi.sessionId);
+          },
           ffi: ffi,
         ),
       ];
@@ -2945,13 +2973,19 @@ class _VoiceCallMenu extends StatelessWidget {
           case VoiceCallStatus.waitingForResponse:
             return buildCallWaiting(context);
           case VoiceCallStatus.connected:
-            return _IconSubmenuButton(
-              tooltip: 'Voice call',
-              svg: 'assets/voice_call.svg',
-              color: _ToolbarTheme.blueColor,
-              hoverColor: _ToolbarTheme.hoverBlueColor,
-              menuChildrenGetter: menuChildrenGetter,
-              ffi: ffi,
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _VoiceCallMuteButton(),
+                _IconSubmenuButton(
+                  tooltip: 'Voice call',
+                  svg: 'assets/voice_call.svg',
+                  color: _ToolbarTheme.blueColor,
+                  hoverColor: _ToolbarTheme.hoverBlueColor,
+                  menuChildrenGetter: menuChildrenGetter,
+                  ffi: ffi,
+                ),
+              ],
             );
           default:
             return Offstage();
@@ -2964,9 +2998,63 @@ class _VoiceCallMenu extends StatelessWidget {
     return _IconMenuButton(
       assetName: "assets/call_wait.svg",
       tooltip: "Waiting",
-      onPressed: () => bind.sessionCloseVoiceCall(sessionId: ffi.sessionId),
+      onPressed: () {
+        bind.mainSetLocalOption(key: 'voice-call-muted', value: 'N');
+        bind.sessionCloseVoiceCall(sessionId: ffi.sessionId);
+      },
       color: _ToolbarTheme.redColor,
       hoverColor: _ToolbarTheme.hoverRedColor,
+    );
+  }
+}
+
+class _VoiceCallMuteButton extends StatefulWidget {
+  const _VoiceCallMuteButton();
+
+  @override
+  State<_VoiceCallMuteButton> createState() => _VoiceCallMuteButtonState();
+}
+
+class _VoiceCallMuteButtonState extends State<_VoiceCallMuteButton> {
+  late bool _muted;
+
+  @override
+  void initState() {
+    super.initState();
+    _muted = bind.mainGetLocalOption(key: 'voice-call-muted') == 'Y';
+  }
+
+  void _toggle() {
+    setState(() {
+      _muted = !_muted;
+    });
+    bind.mainSetLocalOption(
+        key: 'voice-call-muted', value: _muted ? 'Y' : 'N');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: _muted
+          ? translate('Unmute microphone')
+          : translate('Mute microphone'),
+      child: InkWell(
+        onTap: _toggle,
+        borderRadius: BorderRadius.circular(4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          margin: const EdgeInsets.only(right: 4),
+          decoration: BoxDecoration(
+            color: _muted ? _ToolbarTheme.redColor : _ToolbarTheme.blueColor,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Icon(
+            _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+            size: 16,
+            color: Colors.white,
+          ),
+        ),
+      ),
     );
   }
 }

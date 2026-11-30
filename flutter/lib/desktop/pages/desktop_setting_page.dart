@@ -24,6 +24,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../common/widgets/chat_extras.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 
@@ -392,6 +393,118 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
 
 //#region pages
 
+class _QuickMessagesCard extends StatefulWidget {
+  @override
+  State<_QuickMessagesCard> createState() => _QuickMessagesCardState();
+}
+
+class _QuickMessagesCardState extends State<_QuickMessagesCard> {
+  late List<String> _messages;
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _messages = QuickMessagesStore.load();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _messages.add(text);
+      _controller.clear();
+    });
+    await QuickMessagesStore.save(_messages);
+  }
+
+  Future<void> _removeMessage(int index) async {
+    setState(() {
+      _messages.removeAt(index);
+    });
+    await QuickMessagesStore.save(_messages);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Card(
+      title: 'Quick Messages',
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _kContentHMargin),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: translate('Add quick message'),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                      ),
+                      onSubmitted: (_) => _addMessage(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.add, size: 16),
+                    label: Text(translate('Add')),
+                    onPressed: _addMessage,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ...List.generate(_messages.length, (i) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Theme.of(context).dividerColor),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.quickreply_outlined,
+                          size: 16, color: MyTheme.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _messages[i],
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: translate('Delete'),
+                        icon: const Icon(Icons.delete_outline,
+                            size: 16, color: Colors.redAccent),
+                        constraints: const BoxConstraints(),
+                        padding: const EdgeInsets.all(4),
+                        onPressed: () => _removeMessage(i),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _General extends StatefulWidget {
   const _General({Key? key}) : super(key: key);
 
@@ -414,6 +527,7 @@ class _GeneralState extends State<_General> {
         if (!isWeb) service(),
         theme(),
         _Card(title: 'Language', children: [language()]),
+        _QuickMessagesCard(),
         if (!isWeb) hwcodec(),
         if (!isWeb) audio(context),
         if (!isWeb) record(context),
@@ -889,35 +1003,25 @@ class _GeneralState extends State<_General> {
   }
 
   Widget language() {
-    return futureBuilder(future: () async {
-      String langs = await bind.mainGetLangs();
-      return {'langs': langs};
-    }(), hasData: (res) {
-      Map<String, String> data = res as Map<String, String>;
-      List<dynamic> langsList = jsonDecode(data['langs']!);
-      Map<String, String> langsMap = {for (var v in langsList) v[0]: v[1]};
-      List<String> keys = langsMap.keys.toList();
-      List<String> values = langsMap.values.toList();
-      keys.insert(0, defaultOptionLang);
-      values.insert(0, translate('Default'));
-      String currentKey = bind.mainGetLocalOption(key: kCommConfKeyLang);
-      if (!keys.contains(currentKey)) {
-        currentKey = defaultOptionLang;
-      }
-      final isOptFixed = isOptionFixed(kCommConfKeyLang);
-      return ComboBox(
-        keys: keys,
-        values: values,
-        initialKey: currentKey,
-        onChanged: (key) async {
-          await bind.mainSetLocalOption(key: kCommConfKeyLang, value: key);
-          if (isWeb) reloadCurrentWindow();
-          if (!isWeb) reloadAllWindows();
-          if (!isWeb) bind.mainChangeLanguage(lang: key);
-        },
-        enabled: !isOptFixed,
-      ).marginOnly(left: _kContentHMargin);
-    });
+    final List<String> keys = ['en', 'tr'];
+    final List<String> values = ['English', 'Türkçe'];
+    String currentKey = bind.mainGetLocalOption(key: kCommConfKeyLang);
+    if (!keys.contains(currentKey)) {
+      currentKey = 'en';
+    }
+    final isOptFixed = isOptionFixed(kCommConfKeyLang);
+    return ComboBox(
+      keys: keys,
+      values: values,
+      initialKey: currentKey,
+      onChanged: (key) async {
+        await bind.mainSetLocalOption(key: kCommConfKeyLang, value: key);
+        if (isWeb) reloadCurrentWindow();
+        if (!isWeb) reloadAllWindows();
+        if (!isWeb) bind.mainChangeLanguage(lang: key);
+      },
+      enabled: !isOptFixed,
+    ).marginOnly(left: _kContentHMargin);
   }
 
   // How long an already-connected relay is held back to give the direct WebRTC

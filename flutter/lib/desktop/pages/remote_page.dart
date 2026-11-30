@@ -1004,6 +1004,7 @@ class _RemotePageState extends State<RemotePage>
                   zoomCursor: _zoomCursor,
                 )));
     }
+    paints.add(const _CtrlMouseSpotlightOverlay());
     paints.add(
       Positioned(
         top: 10,
@@ -1512,5 +1513,115 @@ class CursorPaint extends StatelessWidget {
         scale: scale,
       ),
     );
+  }
+}
+
+/// MetDesk: draws an animated pulsing locator ring around the mouse cursor
+/// whenever the user presses Ctrl so both technician and customer can spot it.
+class _CtrlMouseSpotlightOverlay extends StatefulWidget {
+  const _CtrlMouseSpotlightOverlay();
+
+  @override
+  State<_CtrlMouseSpotlightOverlay> createState() =>
+      _CtrlMouseSpotlightOverlayState();
+}
+
+class _CtrlMouseSpotlightOverlayState extends State<_CtrlMouseSpotlightOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Offset? _pointerPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    HardwareKeyboard.instance.addHandler(_onKeyEvent);
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.controlLeft ||
+            event.logicalKey == LogicalKeyboardKey.controlRight)) {
+      if (_pointerPos != null && mounted) {
+        _controller.forward(from: 0.0);
+      }
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerHover: (e) => _pointerPos = e.localPosition,
+        onPointerMove: (e) => _pointerPos = e.localPosition,
+        onPointerDown: (e) => _pointerPos = e.localPosition,
+        child: IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              if (_pointerPos == null ||
+                  !_controller.isAnimating && _controller.value == 0.0 ||
+                  _controller.isCompleted) {
+                return const SizedBox.shrink();
+              }
+              return CustomPaint(
+                painter: _SpotlightRingPainter(
+                  center: _pointerPos!,
+                  progress: _controller.value,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpotlightRingPainter extends CustomPainter {
+  final Offset center;
+  final double progress;
+
+  _SpotlightRingPainter({required this.center, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final opacity = (1.0 - progress).clamp(0.0, 1.0);
+    final outerRadius = 14.0 + progress * 66.0;
+    final innerRadius = 8.0 + progress * 34.0;
+
+    final outerPaint = Paint()
+      ..color = MyTheme.accent.withOpacity(opacity * 0.9)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0;
+    canvas.drawCircle(center, outerRadius, outerPaint);
+
+    final innerPaint = Paint()
+      ..color = MyTheme.idColor.withOpacity(opacity * 0.75)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    canvas.drawCircle(center, innerRadius, innerPaint);
+
+    final fillPaint = Paint()
+      ..color = MyTheme.accent.withOpacity(opacity * 0.16)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, innerRadius, fillPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpotlightRingPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.center != center;
   }
 }

@@ -1313,6 +1313,17 @@ impl Connection {
                         if press {
                             msg.down = true;
                         }
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                        if msg.down {
+                            if let Some(key_event::Union::ControlKey(ck)) = &msg.union {
+                                if let Ok(
+                                    ControlKey::Control | ControlKey::RControl,
+                                ) = ck.enum_value()
+                                {
+                                    crate::whiteboard::client::trigger_ctrl_spotlight();
+                                }
+                            }
+                        }
                         CLICK_TIME.store(get_time(), Ordering::SeqCst);
                         handle_key(&msg);
                         if press {

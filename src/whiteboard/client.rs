@@ -39,6 +39,46 @@ pub fn get_key_cursor(conn_id: i32) -> String {
     format!("{}-cursor", conn_id)
 }
 
+/// MetDesk: trigger a visible Metsim-blue spotlight ripple around the mouse cursor
+/// on the controlled screen whenever the remote technician presses Ctrl.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn trigger_ctrl_spotlight() {
+    let key = "metdesk-spotlight".to_owned();
+    let already_registered = CONNS.read().unwrap().contains_key(&key);
+    if !already_registered {
+        register_whiteboard(key.clone());
+    }
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let (mx, my) = {
+        let (x, y) = enigo::Enigo::mouse_location();
+        (x as f32, y as f32)
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let (mx, my) = CONNS
+        .read()
+        .unwrap()
+        .values()
+        .find(|c| c.last_cursor_pos != (0.0, 0.0))
+        .map(|c| c.last_cursor_pos)
+        .unwrap_or((0.0, 0.0));
+    let cursor_move = CustomEvent::Cursor(Cursor {
+        x: mx,
+        y: my,
+        argb: 0xFF1E90D6,
+        btns: 0,
+        text: String::new(),
+    });
+    update_whiteboard(key.clone(), cursor_move);
+    let cursor_ripple = CustomEvent::Cursor(Cursor {
+        x: mx,
+        y: my,
+        argb: 0xFF1E90D6,
+        btns: 1,
+        text: String::new(),
+    });
+    update_whiteboard(key, cursor_ripple);
+}
+
 pub fn register_whiteboard(k: String) {
     std::thread::spawn(|| {
         allow_err!(start_whiteboard_());

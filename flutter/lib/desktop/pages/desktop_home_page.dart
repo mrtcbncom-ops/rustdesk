@@ -575,28 +575,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
-      if (!(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false))) {
-        return buildInstallCard("Permissions", "config_screen", "Configure",
-            () async {
-          bind.mainIsCanScreenRecording(prompt: true);
-          // macOS shows the request prompt only once per app, so later
-          // presses would do nothing without opening the settings pane.
-          launchUrl(Uri.parse(
-              'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
-          watchIsCanScreenRecording = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
-      } else if (!isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
-        return buildInstallCard("Permissions", "config_acc", "Configure",
-            () async {
-          bind.mainIsProcessTrusted(prompt: true);
-          watchIsProcessTrust = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
-      } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
-        return buildInstallCard("Permissions", "config_input", "Configure",
-            () async {
-          bind.mainIsCanInputMonitoring(prompt: true);
-          watchIsInputMonitoring = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+      final missingScreen =
+          !(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false));
+      final missingAcc =
+          !isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false);
+      final missingInput = !bind.mainIsCanInputMonitoring(prompt: false);
+      if (missingScreen || missingAcc || missingInput) {
+        return buildInstallCard(
+          "Permissions",
+          "Grant all permissions once to stabilize connections and enable remote control.",
+          "Grant All Permissions",
+          () => _showUnifiedPermissionsDialog(),
+        );
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&
           bind.mainIsInstalled() &&
@@ -801,6 +791,155 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  void _showUnifiedPermissionsDialog() {
+    if (!isMacOS || !mounted) return;
+    final isOutgoingOnly = bind.isOutgoingOnly();
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final screenOk = isOutgoingOnly ||
+                bind.mainIsCanScreenRecording(prompt: false);
+            final accOk =
+                isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false);
+            final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
+            final allOk = screenOk && accOk && inputOk;
+            if (allOk) {
+              bind.mainSetLocalOption(
+                  key: 'permissions-setup-done', value: 'Y');
+            }
+
+            Widget permRow(String title, bool granted, VoidCallback onOpen) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(ctx).scaffoldBackgroundColor,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Theme.of(ctx).dividerColor),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      granted
+                          ? Icons.check_circle_rounded
+                          : Icons.warning_amber_rounded,
+                      color: granted
+                          ? const Color(0xFF3FB950)
+                          : const Color(0xFFD29922),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        translate(title),
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    if (!granted)
+                      TextButton(
+                        onPressed: onOpen,
+                        child: Text(translate('Configure')),
+                      ),
+                  ],
+                ),
+              );
+            }
+
+            return AlertDialog(
+              title: Row(
+                children: [
+                  Icon(Icons.verified_user_rounded, color: MyTheme.accent),
+                  const SizedBox(width: 10),
+                  Text(translate('Permissions')),
+                ],
+              ),
+              content: SizedBox(
+                width: 440,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      translate(
+                          'Grant all permissions once to prevent connection resets and enable remote control.'),
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
+                    permRow('Screen Recording', screenOk, () {
+                      bind.mainIsCanScreenRecording(prompt: true);
+                      launchUrl(Uri.parse(
+                          'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+                      watchIsCanScreenRecording = true;
+                    }),
+                    permRow('Accessibility', accOk, () {
+                      bind.mainIsProcessTrusted(prompt: true);
+                      launchUrl(Uri.parse(
+                          'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
+                      watchIsProcessTrust = true;
+                    }),
+                    permRow('Input Monitoring', inputOk, () {
+                      bind.mainIsCanInputMonitoring(prompt: true);
+                      launchUrl(Uri.parse(
+                          'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
+                      watchIsInputMonitoring = true;
+                    }),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    setDialogState(() {});
+                    if (mounted) setState(() {});
+                  },
+                  child: Text(translate('Refresh')),
+                ),
+                if (!allOk)
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      if (!screenOk) {
+                        bind.mainIsCanScreenRecording(prompt: true);
+                        watchIsCanScreenRecording = true;
+                      }
+                      if (!accOk) {
+                        bind.mainIsProcessTrusted(prompt: true);
+                        watchIsProcessTrust = true;
+                      }
+                      if (!inputOk) {
+                        bind.mainIsCanInputMonitoring(prompt: true);
+                        watchIsInputMonitoring = true;
+                      }
+                      launchUrl(Uri.parse(
+                          'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+                      setDialogState(() {});
+                    },
+                    icon: const Icon(Icons.security_rounded, size: 18),
+                    label: Text(translate('Grant All Permissions')),
+                  ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (allOk) {
+                      bind.mainSetLocalOption(
+                          key: 'permissions-setup-done', value: 'Y');
+                    }
+                    Navigator.of(dialogCtx).pop();
+                    if (mounted) setState(() {});
+                  },
+                  child: Text(translate('OK')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -855,6 +994,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     });
     Get.put<RxBool>(svcStopped, tag: 'stop-service');
     rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
+    if (isMacOS && bind.mainGetLocalOption(key: 'permissions-setup-done') != 'Y') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 700), () {
+          if (!mounted) return;
+          final isOutgoingOnly = bind.isOutgoingOnly();
+          final allOk = (isOutgoingOnly ||
+                  bind.mainIsCanScreenRecording(prompt: false)) &&
+              (isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false)) &&
+              bind.mainIsCanInputMonitoring(prompt: false);
+          if (allOk) {
+            bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'Y');
+          } else {
+            _showUnifiedPermissionsDialog();
+          }
+        });
+      });
+    }
 
     screenToMap(window_size.Screen screen) => {
           'frame': {

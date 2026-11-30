@@ -673,6 +673,10 @@ CGEventRef MyEventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
     if (userData == ENIGO_INPUT_EXTRA_VALUE) {
         return event;
     }
+    // MetDesk: unconditionally block ALL local keyboard input (keys + modifiers) during privacy mode.
+    if (type == kCGEventKeyDown || type == kCGEventKeyUp || type == kCGEventFlagsChanged) {
+        return NULL;
+    }
     // Block local physical HID input.
     if (CGEventGetIntegerValueField(event, kCGEventSourceStateID) == kCGEventSourceStateHIDSystemState) {
         return NULL;
@@ -696,13 +700,14 @@ static bool SetupEventTapOnMainThread() {
         // notification types (0xFFFFFFFE and 0xFFFFFFFF) that are delivered via the callback's
         // type parameter, not through the event mask. They should NOT be included in eventMask
         // as bit-shifting by these values causes undefined behavior.
-        CGEventMask eventMask = (1 << kCGEventKeyDown) | (1 << kCGEventKeyUp) |
-                                (1 << kCGEventLeftMouseDown) | (1 << kCGEventLeftMouseUp) |
-                                (1 << kCGEventRightMouseDown) | (1 << kCGEventRightMouseUp) |
-                                (1 << kCGEventOtherMouseDown) | (1 << kCGEventOtherMouseUp) |
-                                (1 << kCGEventLeftMouseDragged) | (1 << kCGEventRightMouseDragged) |
-                                (1 << kCGEventOtherMouseDragged) |
-                                (1 << kCGEventMouseMoved) | (1 << kCGEventScrollWheel);
+        CGEventMask eventMask = (1ULL << kCGEventKeyDown) | (1ULL << kCGEventKeyUp) |
+                                (1ULL << kCGEventFlagsChanged) |
+                                (1ULL << kCGEventLeftMouseDown) | (1ULL << kCGEventLeftMouseUp) |
+                                (1ULL << kCGEventRightMouseDown) | (1ULL << kCGEventRightMouseUp) |
+                                (1ULL << kCGEventOtherMouseDown) | (1ULL << kCGEventOtherMouseUp) |
+                                (1ULL << kCGEventLeftMouseDragged) | (1ULL << kCGEventRightMouseDragged) |
+                                (1ULL << kCGEventOtherMouseDragged) |
+                                (1ULL << kCGEventMouseMoved) | (1ULL << kCGEventScrollWheel);
         
         g_eventTap = CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
                                       eventMask, MyEventTapCallback, NULL);

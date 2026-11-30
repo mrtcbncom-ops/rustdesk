@@ -1004,7 +1004,7 @@ class _RemotePageState extends State<RemotePage>
                   zoomCursor: _zoomCursor,
                 )));
     }
-    paints.add(const _CtrlMouseSpotlightOverlay());
+    paints.add(_CtrlMouseSpotlightOverlay(id: widget.id, ffi: _ffi));
     paints.add(
       Positioned(
         top: 10,
@@ -1519,7 +1519,10 @@ class CursorPaint extends StatelessWidget {
 /// MetDesk: draws an animated pulsing locator ring around the mouse cursor
 /// whenever the user presses Ctrl so both technician and customer can spot it.
 class _CtrlMouseSpotlightOverlay extends StatefulWidget {
-  const _CtrlMouseSpotlightOverlay();
+  final String id;
+  final FFI ffi;
+
+  const _CtrlMouseSpotlightOverlay({required this.id, required this.ffi});
 
   @override
   State<_CtrlMouseSpotlightOverlay> createState() =>
@@ -1541,12 +1544,37 @@ class _CtrlMouseSpotlightOverlayState extends State<_CtrlMouseSpotlightOverlay>
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
   }
 
+  void _togglePrivacyModeShortcut() {
+    if (!mounted) return;
+    final privacyModeState = PrivacyModeState.find(widget.id);
+    final items =
+        toolbarPrivacyMode(privacyModeState, context, widget.id, widget.ffi);
+    if (items.isEmpty) return;
+    final isActive = privacyModeState.isNotEmpty;
+    if (isActive) {
+      final activeItem = items.firstWhereOrNull((e) => e.value) ?? items.first;
+      activeItem.onChanged?.call(false);
+    } else {
+      items.first.onChanged?.call(true);
+    }
+  }
+
   bool _onKeyEvent(KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.controlLeft ||
-            event.logicalKey == LogicalKeyboardKey.controlRight)) {
-      if (_pointerPos != null && mounted) {
-        _controller.forward(from: 0.0);
+    if (event is KeyDownEvent) {
+      // MetDesk: Ctrl+K toggles Privacy Mode ON/OFF
+      if (event.logicalKey == LogicalKeyboardKey.keyK &&
+          HardwareKeyboard.instance.isControlPressed &&
+          !HardwareKeyboard.instance.isAltPressed &&
+          !HardwareKeyboard.instance.isShiftPressed &&
+          !HardwareKeyboard.instance.isMetaPressed) {
+        _togglePrivacyModeShortcut();
+        return true;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.controlLeft ||
+          event.logicalKey == LogicalKeyboardKey.controlRight) {
+        if (_pointerPos != null && mounted) {
+          _controller.forward(from: 0.0);
+        }
       }
     }
     return false;

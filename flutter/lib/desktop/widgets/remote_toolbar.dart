@@ -326,22 +326,26 @@ class ToolbarState {
 }
 
 class _ToolbarTheme {
-  static const Color blueColor = MyTheme.button;
-  static const Color hoverBlueColor = MyTheme.accent;
-  static Color inactiveColor = Colors.grey[800]!;
-  static Color hoverInactiveColor = Colors.grey[850]!;
+  // MetDesk floating glass-pill dock theme (distinct from stock RustDesk)
+  static const Color blueColor = Color(0xFF1E293B);
+  static const Color hoverBlueColor = Color(0xFF0EA5E9);
+  static const Color inactiveColor = Color(0xFF131B2B);
+  static const Color hoverInactiveColor = Color(0xFF334155);
 
-  static const Color redColor = Colors.redAccent;
-  static const Color hoverRedColor = Colors.red;
+  static const Color redColor = Color(0xFFE11D48);
+  static const Color hoverRedColor = Color(0xFFF43F5E);
+  static const Color dockSurfaceTop = Color(0xF00B1220);
+  static const Color dockSurfaceBottom = Color(0xF0111C30);
+  static const Color dockBorder = Color(0x660EA5E9);
   // kMinInteractiveDimension
-  static const double height = 20.0;
+  static const double height = 22.0;
   static const double dividerHeight = 12.0;
 
-  static const double buttonSize = 32;
-  static const double buttonHMargin = 2;
+  static const double buttonSize = 34;
+  static const double buttonHMargin = 3;
   static const double buttonVMargin = 6;
-  static const double iconRadius = 8;
-  static const double elevation = 3;
+  static const double iconRadius = 17;
+  static const double elevation = 12;
 
   static double dividerSpaceToAction = isWindows ? 8 : 14;
 
@@ -854,40 +858,96 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
-    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
+    final toolbarBorderRadius = BorderRadius.all(Radius.circular(24.0));
     // innerAxis: how the toolbar icons themselves flow.
     // outerAxis: how the toolbar block and the handle stack against each other
     // (perpendicular to the dock edge, so the handle hangs off the interior face).
     final innerAxis = isHorizontal ? Axis.horizontal : Axis.vertical;
     final outerAxis = isHorizontal ? Axis.vertical : Axis.horizontal;
     final spacer = isHorizontal
-        ? SizedBox(width: _ToolbarTheme.buttonHMargin * 2)
-        : SizedBox(height: _ToolbarTheme.buttonHMargin * 2);
-    final toolbarMaterial = Material(
-      elevation: _ToolbarTheme.elevation,
-      shadowColor: MyTheme.color(context).shadow,
-      borderRadius: toolbarBorderRadius,
-      color: Theme.of(context)
-          .menuBarTheme
-          .style
-          ?.backgroundColor
-          ?.resolve(MaterialState.values.toSet()),
-      child: SingleChildScrollView(
-        scrollDirection: innerAxis,
-        child: Theme(
-          data: themeData(),
-          child: _ToolbarTheme.borderWrapper(
-              context,
-              Flex(
-                direction: innerAxis,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  spacer,
-                  ...toolbarItems,
-                  spacer,
-                ],
+        ? const SizedBox(width: 8)
+        : const SizedBox(height: 8);
+    final brandBadge = isHorizontal
+        ? Container(
+            margin: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0EA5E9).withOpacity(0.14),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: const Color(0xFF0EA5E9).withOpacity(0.45),
+                width: 1,
               ),
-              toolbarBorderRadius),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF10B981),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'MetDesk',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : const SizedBox.shrink();
+    final toolbarMaterial = Container(
+      margin: edge == _ToolbarEdge.top
+          ? const EdgeInsets.only(top: 6)
+          : edge == _ToolbarEdge.bottom
+              ? const EdgeInsets.only(bottom: 6)
+              : EdgeInsets.zero,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            _ToolbarTheme.dockSurfaceTop,
+            _ToolbarTheme.dockSurfaceBottom,
+          ],
+        ),
+        borderRadius: toolbarBorderRadius,
+        border: Border.all(color: _ToolbarTheme.dockBorder, width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.45),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: toolbarBorderRadius,
+        child: SingleChildScrollView(
+          scrollDirection: innerAxis,
+          child: Theme(
+            data: themeData(),
+            child: Flex(
+              direction: innerAxis,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                spacer,
+                brandBadge,
+                ...toolbarItems,
+                spacer,
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -3743,22 +3803,34 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
     return TextButtonTheme(
       data: TextButtonThemeData(style: buttonStyle),
       child: Container(
+        margin: widget.isHorizontal
+            ? const EdgeInsets.only(top: 3)
+            : const EdgeInsets.only(left: 3),
+        padding: widget.isHorizontal
+            ? const EdgeInsets.symmetric(horizontal: 6)
+            : const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
-          color: Theme.of(context)
-              .menuBarTheme
-              .style
-              ?.backgroundColor
-              ?.resolve(MaterialState.values.toSet()),
+          color: _ToolbarTheme.dockSurfaceTop,
           border: Border.all(
-            color: _ToolbarTheme.borderColor(context),
+            color: _ToolbarTheme.dockBorder,
             width: 1,
           ),
-          borderRadius: widget.borderRadius,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.35),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        child: SizedBox(
-          height: widget.isHorizontal ? 20 : null,
-          width: widget.isHorizontal ? null : 20,
-          child: child,
+        child: IconTheme(
+          data: const IconThemeData(color: Color(0xFF38BDF8)),
+          child: SizedBox(
+            height: widget.isHorizontal ? 22 : null,
+            width: widget.isHorizontal ? null : 22,
+            child: child,
+          ),
         ),
       ),
     );

@@ -264,13 +264,24 @@ class _ConnectionPageState extends State<ConnectionPage>
         Expanded(
             child: Column(
           children: [
-            Row(
-              children: [
-                Flexible(child: _buildRemoteIDTextField(context)),
-              ],
-            ).marginOnly(top: 22),
-            SizedBox(height: 12),
-            Divider().paddingOnly(right: 12),
+            Container(
+              margin: const EdgeInsets.fromLTRB(4, 18, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: MyTheme.accent.withOpacity(0.28),
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Flexible(child: _buildRemoteIDTextField(context)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
             Expanded(child: PeerTabPage()),
           ],
         ).paddingOnly(left: 12.0)),

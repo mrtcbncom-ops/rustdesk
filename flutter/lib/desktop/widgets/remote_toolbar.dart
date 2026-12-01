@@ -853,6 +853,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     }
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
+      toolbarItems.add(_PrivacyQuickMenu(id: widget.id, ffi: widget.ffi));
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
       toolbarItems.add(_ConferenceMenu(id: widget.id, ffi: widget.ffi));
     }
@@ -2950,6 +2951,49 @@ class _ChatMenuState extends State<_ChatMenu> {
       onPressed: () =>
           bind.sessionRequestVoiceCall(sessionId: widget.ffi.sessionId),
     );
+  }
+}
+
+class _PrivacyQuickMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _PrivacyQuickMenu({
+    Key? key,
+    required this.id,
+    required this.ffi,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final privacyModeState = PrivacyModeState.find(id);
+    return Obx(() {
+      final active = privacyModeState.isNotEmpty;
+      return _IconMenuButton(
+        tooltip: active
+            ? 'Exit privacy mode (Ctrl+K)'
+            : 'Enable privacy mode (Ctrl+K)',
+        icon: Icon(
+          active ? Icons.visibility_off_rounded : Icons.shield_outlined,
+          color: Colors.white,
+          size: 19,
+        ),
+        color: active ? const Color(0xFFE11D48) : _ToolbarTheme.blueColor,
+        hoverColor:
+            active ? const Color(0xFFF43F5E) : _ToolbarTheme.hoverBlueColor,
+        onPressed: () {
+          final items =
+              toolbarPrivacyMode(privacyModeState, context, id, ffi);
+          if (items.isEmpty) return;
+          if (active) {
+            final activeItem =
+                items.firstWhereOrNull((e) => e.value) ?? items.first;
+            activeItem.onChanged?.call(false);
+          } else {
+            items.first.onChanged?.call(true);
+          }
+        },
+      );
+    });
   }
 }
 

@@ -345,5 +345,17 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Mute microphone", "Mute microphone"),
         ("Unmute microphone", "Unmute microphone"),
         ("Permissions", "Permissions"),
+        ("Create Conference", "Create Conference"),
+        ("Join Conference", "Join Conference"),
+        ("Conference No", "Conference No"),
+        ("Enter Conference No", "Enter Conference No"),
+        ("Share this number so multiple participants can join", "Share this number so multiple participants can join"),
+        ("Send Conference No to Chat", "Send Conference No to Chat"),
+        ("Display Name", "Display Name"),
+        ("Voice Only Mode", "Voice Only Mode"),
+        ("Join Muted", "Join Muted"),
+        ("Start Conference", "Start Conference"),
+        ("Enable privacy mode (Ctrl+K)", "Enable privacy mode (Ctrl+K)"),
+        ("Exit privacy mode (Ctrl+K)", "Exit privacy mode (Ctrl+K)"),
     ].iter().cloned().collect();
 }

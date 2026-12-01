@@ -276,6 +276,16 @@ mod cpal_impl {
     }
 
     pub fn run(sp: EmptyExtraFieldService, state: &mut State) -> ResultType<()> {
+        // MetDesk: never open microphone / audio capture on regular remote desktop connect;
+        // only activate audio capture during an explicit voice call.
+        if VOICE_CALL_INPUT_DEVICE.lock().unwrap().is_none() {
+            if state.stream.is_some() {
+                state.reset();
+            }
+            RESTARTING.store(false, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            return Ok(());
+        }
         if let Some(stream) = &state.stream {
             if stream.errors.needs_restart() {
                 // Recreate on the service thread, outside the capture callbacks.

@@ -9,6 +9,7 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/pages/conference_page.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
@@ -59,14 +60,157 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
     return _buildBlock(
-        child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
-        if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
-      ],
-    ));
+      child: Container(
+        color: const Color(0xFF060B14),
+        child: Column(
+          children: [
+            _buildMetDeskTopBar(context),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0D1526),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: const Color(0xFF1E2D45),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: buildLeftPane(context),
+                      ),
+                    ),
+                    if (!isIncomingOnly) const SizedBox(width: 16),
+                    if (!isIncomingOnly)
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0D1526),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFF1E2D45),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: buildRightPane(context),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetDeskTopBar(BuildContext context) {
+    return Container(
+      height: 58,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF0B1324), Color(0xFF0F1D36)],
+        ),
+        border: Border(
+          bottom: BorderSide(color: Color(0xFF1E2D45), width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          Image.asset(
+            'assets/icon.png',
+            width: 28,
+            height: 28,
+            errorBuilder: (_, __, ___) => const Icon(
+              Icons.desktop_mac_rounded,
+              color: Color(0xFF06B6D4),
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Text(
+            'MetDesk',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981).withOpacity(0.15),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFF10B981).withOpacity(0.45),
+              ),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.circle, size: 7, color: Color(0xFF10B981)),
+                SizedBox(width: 5),
+                Text(
+                  'SECURE',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                    color: Color(0xFFA7F3D0),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF06B6D4),
+              foregroundColor: const Color(0xFF06101C),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+            icon: const Icon(Icons.groups_rounded, size: 17),
+            label: Text(
+              translate('Conference'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+            onPressed: () {
+              ConferenceDialog.show(context, peerId: '');
+            },
+          ),
+          if (!bind.isDisableSettings()) ...[
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: translate('Settings'),
+              icon: const Icon(Icons.tune_rounded,
+                  color: Colors.white70, size: 20),
+              onPressed: () {
+                if (DesktopSettingPage.tabKeys.isNotEmpty) {
+                  DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
+                }
+              },
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _buildBlock({required Widget child}) {

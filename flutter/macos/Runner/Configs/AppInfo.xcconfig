@@ -8,7 +8,7 @@
 PRODUCT_NAME = MetDesk
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.carriez.flutterHbb
+PRODUCT_BUNDLE_IDENTIFIER = com.metsim.metdesk
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Metsim. All rights reserved.

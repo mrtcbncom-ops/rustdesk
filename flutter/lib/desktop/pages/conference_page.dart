@@ -1,14 +1,16 @@
+import 'dart:math';
+
 import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../common.dart';
-import '../../models/chat_model.dart';
 import '../../models/model.dart';
-import '../../models/platform_model.dart';
 
-/// MetDesk Zoom-style Conference Modal (Voice Call + Video Camera + Screen Share + Chat).
+/// MetDesk Zoom-style Multi-User Conference Modal.
+/// Host creates a 6-digit Conference No; unlimited participants join with that number
+/// for Voice, Video Camera, Screen Share, and Group Chat.
 class ConferenceDialog extends StatefulWidget {
   final String peerId;
   final FFI? activeFfi;
@@ -33,279 +35,366 @@ class ConferenceDialog extends StatefulWidget {
 }
 
 class _ConferenceDialogState extends State<ConferenceDialog> {
-  late final TextEditingController _peerController;
-  late bool _micMuted;
-  bool _sharingScreen = false;
-  bool _cameraActive = false;
+  int _tabIndex = 0; // 0 = Create Conference (Host), 1 = Join Conference
+  late String _hostConfCode;
+  final TextEditingController _joinCodeController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
+  bool _voiceOnly = false;
+  bool _micMutedOnJoin = false;
 
   @override
   void initState() {
     super.initState();
-    _peerController = TextEditingController(text: widget.peerId);
-    _micMuted = bind.mainGetLocalOption(key: 'voice-call-muted') == 'Y';
+    _hostConfCode = _generateConferenceCode();
+    final defaultName = gFFI.serverModel.serverId.text.trim();
+    _nameController.text =
+        defaultName.isNotEmpty ? 'MetDesk-$defaultName' : 'MetDesk User';
   }
 
   @override
   void dispose() {
-    _peerController.dispose();
+    _joinCodeController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
-  String get _targetId => _peerController.text.replaceAll(' ', '').trim();
-
-  void _toggleMic() {
-    setState(() {
-      _micMuted = !_micMuted;
-    });
-    bind.mainSetLocalOption(
-        key: 'voice-call-muted', value: _micMuted ? 'Y' : 'N');
+  String _generateConferenceCode() {
+    final rng = Random.secure();
+    final num = 100000 + rng.nextInt(900000);
+    return num.toString();
   }
 
-  void _startVoiceCall() {
-    if (widget.activeFfi != null) {
-      final status = widget.activeFfi!.chatModel.voiceCallStatus.value;
-      if (status == VoiceCallStatus.connected ||
-          status == VoiceCallStatus.waitingForResponse) {
-        bind.mainSetLocalOption(key: 'voice-call-muted', value: 'N');
-        bind.sessionCloseVoiceCall(sessionId: widget.activeFfi!.sessionId);
-      } else {
-        bind.sessionRequestVoiceCall(sessionId: widget.activeFfi!.sessionId);
-      }
-      setState(() {});
-      return;
+  String _formatCode(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 6) {
+      return '${digits.substring(0, 3)} ${digits.substring(3)}';
     }
-    if (_targetId.isEmpty) {
-      showToast(translate('Enter Remote ID'));
-      return;
-    }
-    Navigator.of(context).pop();
-    connect(context, _targetId);
+    return digits;
   }
 
-  void _toggleCamera() {
-    if (_targetId.isEmpty) {
-      showToast(translate('Enter Remote ID'));
-      return;
-    }
-    setState(() {
-      _cameraActive = !_cameraActive;
-    });
-    connect(context, _targetId, isViewCamera: true);
+  Uri _buildRoomUri(String code) {
+    final digits = code.replaceAll(RegExp(r'\D'), '');
+    final displayName = Uri.encodeComponent(
+        _nameController.text.trim().isEmpty
+            ? 'MetDesk User'
+            : _nameController.text.trim());
+    final roomName = 'MetDeskRoom$digits';
+    final fragment = [
+      'config.prejoinPageEnabled=false',
+      'config.startWithVideoMuted=${_voiceOnly ? "true" : "false"}',
+      'config.startWithAudioMuted=${_micMutedOnJoin ? "true" : "false"}',
+      'config.disableDeepLinking=true',
+      'interfaceConfig.APP_NAME=%22MetDesk%20Conference%22',
+      'userInfo.displayName=%22$displayName%22',
+    ].join('&');
+    return Uri.parse('https://meet.ffmuc.net/$roomName#$fragment');
   }
 
-  void _toggleShareMyScreen() {
-    final myId = gFFI.serverModel.serverId.text.trim();
-    final myPass = gFFI.serverModel.serverPasswd.text.trim();
-    final invite =
-        'MetDesk Screen Share\nID: $myId\nPassword: $myPass';
-    Clipboard.setData(ClipboardData(text: invite));
-    setState(() {
-      _sharingScreen = !_sharingScreen;
-    });
-    if (_sharingScreen && widget.activeFfi != null) {
-      widget.activeFfi!.chatModel.send(
-        ChatMessage(
-          text: invite,
-          user: widget.activeFfi!.chatModel.me,
-          createdAt: DateTime.now(),
-        ),
-      );
-    }
+  void _copyHostCode() {
+    final formatted = _formatCode(_hostConfCode);
+    Clipboard.setData(ClipboardData(text: _hostConfCode));
+    showToast('${translate("Copied")}: $formatted');
+  }
+
+  void _sendCodeToChat() {
+    if (widget.activeFfi == null) return;
+    final msg =
+        'MetDesk Conference No: ${_formatCode(_hostConfCode)}\n(${translate("Join Conference")})';
+    widget.activeFfi!.chatModel.send(
+      ChatMessage(
+        text: msg,
+        user: widget.activeFfi!.chatModel.me,
+        createdAt: DateTime.now(),
+      ),
+    );
     showToast(translate('Copied'));
   }
 
-  void _openRemoteScreen() {
-    if (_targetId.isEmpty) {
-      showToast(translate('Enter Remote ID'));
+  Future<void> _launchConference(String code) async {
+    final digits = code.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 4) {
+      showToast(translate('Enter Conference No'));
       return;
     }
-    Navigator.of(context).pop();
-    connect(context, _targetId);
+    final uri = _buildRoomUri(digits);
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('Failed to launch conference room: $e');
+      Clipboard.setData(ClipboardData(text: uri.toString()));
+      showToast(translate('Copied'));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final myId = gFFI.serverModel.serverId.text;
-    final myPass = gFFI.serverModel.serverPasswd.text;
-    final inCall = widget.activeFfi != null &&
-        widget.activeFfi!.chatModel.voiceCallStatus.value ==
-            VoiceCallStatus.connected;
+    const surfaceBg = Color(0xFF0D1424);
+    const cardBg = Color(0xFF131D31);
+    const accentTeal = Color(0xFF06B6D4);
+    const borderCol = Color(0xFF1E2D45);
 
-    Widget controlButton({
-      required IconData icon,
-      required String label,
-      required VoidCallback onTap,
-      Color? bgColor,
-    }) {
-      return InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: 96,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-          decoration: BoxDecoration(
-            color: bgColor ?? theme.scaffoldBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: bgColor != null ? Colors.transparent : theme.dividerColor,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: Colors.white, size: 24),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                ),
+    Widget tabButton(int idx, IconData icon, String label) {
+      final active = _tabIndex == idx;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _tabIndex = idx),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: active ? accentTeal.withOpacity(0.18) : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: active ? accentTeal : borderCol,
+                width: active ? 1.3 : 1,
               ),
-            ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon,
+                    size: 18, color: active ? accentTeal : Colors.white70),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: active ? Colors.white : Colors.white70,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
     return AlertDialog(
-      backgroundColor: theme.cardColor,
+      backgroundColor: surfaceBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: borderCol, width: 1.2),
+      ),
       title: Row(
         children: [
-          Icon(Icons.groups_rounded, color: MyTheme.accent, size: 26),
-          const SizedBox(width: 10),
-          Text(translate('Conference Mode')),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accentTeal.withOpacity(0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child:
+                const Icon(Icons.groups_rounded, color: accentTeal, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                translate('Conference Mode'),
+                style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white),
+              ),
+              Text(
+                translate('Voice, Video & Screen Share'),
+                style: const TextStyle(fontSize: 11.5, color: Colors.white60),
+              ),
+            ],
+          ),
           const Spacer(),
           IconButton(
-            icon: const Icon(Icons.close, size: 18),
+            icon: const Icon(Icons.close, size: 18, color: Colors.white70),
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
       ),
       content: SizedBox(
-        width: 520,
+        width: 500,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.activeFfi == null)
-              TextField(
-                controller: _peerController,
-                decoration: InputDecoration(
-                  labelText: translate('Remote ID'),
-                  hintText: translate('Enter Remote ID'),
-                  prefixIcon: const Icon(Icons.person_outline),
+            Row(
+              children: [
+                tabButton(0, Icons.add_circle_outline_rounded,
+                    translate('Create Conference')),
+                const SizedBox(width: 10),
+                tabButton(
+                    1, Icons.login_rounded, translate('Join Conference')),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (_tabIndex == 0) ...[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: accentTeal.withOpacity(0.4)),
                 ),
-              ).marginOnly(bottom: 16),
+                child: Column(
+                  children: [
+                    Text(
+                      translate('Conference No'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white60,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SelectableText(
+                          _formatCode(_hostConfCode),
+                          style: const TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 3.0,
+                            color: accentTeal,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        IconButton(
+                          tooltip: translate('Copy'),
+                          icon: const Icon(Icons.copy_rounded,
+                              size: 20, color: Colors.white70),
+                          onPressed: _copyHostCode,
+                        ),
+                        IconButton(
+                          tooltip: translate('Refresh'),
+                          icon: const Icon(Icons.refresh_rounded,
+                              size: 20, color: Colors.white70),
+                          onPressed: () => setState(() {
+                            _hostConfCode = _generateConferenceCode();
+                          }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      translate('Share this number so multiple participants can join'),
+                      textAlign: TextAlign.center,
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.white54),
+                    ),
+                    if (widget.activeFfi != null) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.send_rounded, size: 15),
+                        label: Text(translate('Send Conference No to Chat')),
+                        onPressed: _sendCodeToChat,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderCol),
+                ),
+                child: TextField(
+                  controller: _joinCodeController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.5,
+                    color: Colors.white,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: translate('Conference No'),
+                    hintText: '482915',
+                    prefixIcon:
+                        const Icon(Icons.dialpad_rounded, color: accentTeal),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: translate('Display Name'),
+                prefixIcon: const Icon(Icons.badge_outlined, size: 19),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: theme.scaffoldBackgroundColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: theme.dividerColor),
+                color: cardBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderCol),
               ),
               child: Column(
                 children: [
-                  CircleAvatar(
-                    radius: 34,
-                    backgroundColor: inCall
-                        ? const Color(0xFF2EA043)
-                        : MyTheme.accent.withOpacity(0.2),
-                    child: Icon(
-                      _micMuted ? Icons.mic_off_rounded : Icons.headset_mic_rounded,
-                      color: Colors.white,
-                      size: 32,
-                    ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: accentTeal,
+                    title: Text(translate('Voice Only Mode'),
+                        style: const TextStyle(fontSize: 13.5)),
+                    value: _voiceOnly,
+                    onChanged: (v) => setState(() => _voiceOnly = v),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _targetId.isEmpty
-                        ? translate('Ready for Conference')
-                        : 'ID: $_targetId',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: accentTeal,
+                    title: Text(translate('Join Muted'),
+                        style: const TextStyle(fontSize: 13.5)),
+                    value: _micMutedOnJoin,
+                    onChanged: (v) => setState(() => _micMutedOnJoin = v),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    inCall
-                        ? (_micMuted
-                            ? translate('Voice call connected (Muted)')
-                            : translate('Voice call connected'))
-                        : translate('Voice, Video & Screen Share'),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (_sharingScreen) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: MyTheme.accent.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: MyTheme.accent),
-                      ),
-                      child: Text(
-                        '${translate("Share My Screen")}: ID $myId  •  ${translate("Password")}: $myPass',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
-              children: [
-                controlButton(
-                  icon: _micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                  label: _micMuted ? translate('Unmute') : translate('Mute'),
-                  bgColor: _micMuted
-                      ? const Color(0xFFDA3633)
-                      : const Color(0xFF2EA043),
-                  onTap: _toggleMic,
-                ),
-                controlButton(
-                  icon: inCall ? Icons.call_end_rounded : Icons.call_rounded,
-                  label: inCall
-                      ? translate('End Call')
-                      : translate('Voice call'),
-                  bgColor:
-                      inCall ? const Color(0xFFDA3633) : MyTheme.accent,
-                  onTap: _startVoiceCall,
-                ),
-                controlButton(
-                  icon: _cameraActive
-                      ? Icons.videocam_rounded
-                      : Icons.videocam_outlined,
-                  label: translate('Video'),
-                  bgColor: _cameraActive ? MyTheme.accent : null,
-                  onTap: _toggleCamera,
-                ),
-                controlButton(
-                  icon: Icons.screen_share_rounded,
-                  label: translate('Share Screen'),
-                  bgColor: _sharingScreen ? const Color(0xFF2EA043) : null,
-                  onTap: _toggleShareMyScreen,
-                ),
-                if (widget.activeFfi == null)
-                  controlButton(
-                    icon: Icons.desktop_windows_rounded,
-                    label: translate('Remote Screen'),
-                    onTap: _openRemoteScreen,
+            SizedBox(
+              height: 44,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accentTeal,
+                  foregroundColor: const Color(0xFF06101C),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-              ],
+                ),
+                icon: Icon(
+                  _tabIndex == 0
+                      ? Icons.video_call_rounded
+                      : Icons.meeting_room_rounded,
+                  size: 20,
+                ),
+                label: Text(
+                  _tabIndex == 0
+                      ? translate('Start Conference')
+                      : translate('Join Conference'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 14.5),
+                ),
+                onPressed: () {
+                  final code = _tabIndex == 0
+                      ? _hostConfCode
+                      : _joinCodeController.text;
+                  _launchConference(code);
+                },
+              ),
             ),
           ],
         ),

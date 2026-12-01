@@ -880,5 +880,17 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Mute microphone", "Mikrofonu sessize al"),
         ("Unmute microphone", "Mikrofonu aç"),
         ("Permissions", "İzinler"),
+        ("Create Conference", "Konferans Oluştur"),
+        ("Join Conference", "Konferansa Katıl"),
+        ("Conference No", "Konferans No"),
+        ("Enter Conference No", "Konferans numarasını girin"),
+        ("Share this number so multiple participants can join", "Birden fazla kişinin katılabilmesi için bu numarayı paylaşın"),
+        ("Send Conference No to Chat", "Konferans No'yu Sohbete Gönder"),
+        ("Display Name", "Görünen Ad"),
+        ("Voice Only Mode", "Sadece Sesli Konferans"),
+        ("Join Muted", "Mikrofon Kapalı Katıl"),
+        ("Start Conference", "Konferansı Başlat"),
+        ("Enable privacy mode (Ctrl+K)", "Gizlilik modunu aç (Ctrl+K)"),
+        ("Exit privacy mode (Ctrl+K)", "Gizlilik modunu kapat (Ctrl+K)"),
     ].iter().cloned().collect();
 }

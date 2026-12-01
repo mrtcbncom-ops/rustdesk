@@ -249,17 +249,17 @@ class MyTheme {
   MyTheme._();
 
   static const Color grayBg = Color(0xFFEFEFF2);
-  static const Color accent = Color(0xFF1E90D6);
-  static const Color accent50 = Color(0x771E90D6);
-  static const Color accent80 = Color(0xCC1E90D6);
-  static const Color canvasColor = Color(0xFF0D1117);
-  static const Color border = Color(0xFF30363D);
-  static const Color idColor = Color(0xFF38BDF8);
+  static const Color accent = Color(0xFF06B6D4);
+  static const Color accent50 = Color(0x7706B6D4);
+  static const Color accent80 = Color(0xCC06B6D4);
+  static const Color canvasColor = Color(0xFF060B14);
+  static const Color border = Color(0xFF1E2D45);
+  static const Color idColor = Color(0xFF22D3EE);
   static const Color darkGray = Color(0xFF8B949E);
-  static const Color cmIdColor = Color(0xFF3FB950);
+  static const Color cmIdColor = Color(0xFF10B981);
   static const Color dark = Colors.black87;
-  static const Color button = Color(0xFF1E90D6);
-  static const Color hoverBorder = Color(0xFF58A6FF);
+  static const Color button = Color(0xFF06B6D4);
+  static const Color hoverBorder = Color(0xFF22D3EE);
 
   // ListTile
   static const ListTileThemeData listTileTheme = ListTileThemeData(

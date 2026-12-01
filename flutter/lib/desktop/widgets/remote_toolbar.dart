@@ -2966,7 +2966,7 @@ class _ConferenceMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return _IconMenuButton(
       tooltip: 'Conference Mode',
-      icon: Icons.groups_rounded,
+      icon: const Icon(Icons.groups_rounded, color: Colors.white, size: 20),
       color: _ToolbarTheme.blueColor,
       hoverColor: _ToolbarTheme.hoverBlueColor,
       onPressed: () {

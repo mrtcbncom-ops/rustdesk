@@ -1320,7 +1320,7 @@ impl Connection {
                                     ControlKey::Control | ControlKey::RControl,
                                 ) = ck.enum_value()
                                 {
-                                    crate::whiteboard::client::trigger_ctrl_spotlight();
+                                    crate::whiteboard::trigger_ctrl_spotlight();
                                 }
                             }
                         }

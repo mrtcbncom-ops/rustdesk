@@ -7,6 +7,7 @@ use winapi::um::libloaderapi::{GetModuleHandleA, GetModuleHandleW, GetProcAddres
 use winapi::um::winuser::*;
 
 const WDA_EXCLUDEFROMCAPTURE: DWORD = 0x00000011;
+const DI_NORMAL: UINT = 0x0003;
 static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
 static ICON_BYTES: &[u8] = include_bytes!("../../res/icon.ico");
 

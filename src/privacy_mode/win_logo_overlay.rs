@@ -1,22 +1,89 @@
 #![cfg(windows)]
 
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, AtomicU64, Ordering};
+use std::sync::Mutex;
 use winapi::shared::minwindef::{BOOL, DWORD, LPARAM, LRESULT, UINT, WPARAM};
-use winapi::shared::windef::{HBRUSH, HICON, HWND, RECT};
+use winapi::shared::windef::{HICON, HWND, POINT, RECT};
 use winapi::um::libloaderapi::{GetModuleHandleA, GetModuleHandleW, GetProcAddress};
+use winapi::um::wingdi::{
+    CreatePen, CreateSolidBrush, DeleteObject, Ellipse, GetStockObject, SelectObject, SetBkMode,
+    SetTextColor, NULL_BRUSH, PS_SOLID, TRANSPARENT,
+};
 use winapi::um::winuser::*;
 
 const WDA_EXCLUDEFROMCAPTURE: DWORD = 0x00000011;
 const DI_NORMAL: UINT = 0x0003;
+const TIMER_TOPMOST_ID: usize = 1;
+const TIMER_SPOTLIGHT_ID: usize = 2;
+
+static OVERLAY_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
+static LAST_SPOTLIGHT_MS: AtomicU64 = AtomicU64::new(0);
+static SPOTLIGHT_FRAME: AtomicU32 = AtomicU32::new(0);
 static ICON_BYTES: &[u8] = include_bytes!("../../res/icon.ico");
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+fn spawn_in_user_session(arg: &str) -> Option<std::process::Child> {
+    let args = vec![arg];
+    if crate::platform::is_root() {
+        if let Ok(Some(child)) = crate::platform::run_as_user(args.clone()) {
+            return Some(child);
+        }
+    }
+    crate::run_me(args).ok()
+}
+
+/// Called from service/server when privacy mode turns ON.
+/// Launches `--metdesk-privacy-overlay` inside the active user desktop session (Session 1)
+/// so both the Metsim logo window AND the Session-1 keyboard/mouse lock hook work even
+/// when MetDesk runs as a Windows Service in Session 0.
+pub fn show() {
+    let mut guard = OVERLAY_CHILD.lock().unwrap();
+    if let Some(child) = guard.as_mut() {
+        if let Ok(None) = child.try_wait() {
+            return;
+        }
+    }
+    *guard = spawn_in_user_session("--metdesk-privacy-overlay");
+}
+
+/// Called from service/server when privacy mode turns OFF.
+pub fn hide() {
+    let mut guard = OVERLAY_CHILD.lock().unwrap();
+    if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    // Also post WM_CLOSE in case an overlay window lives in the current session.
+    unsafe {
+        let class_name = wide("MetDeskPrivacyLogoOverlay");
+        let hwnd = FindWindowW(class_name.as_ptr(), std::ptr::null());
+        if !hwnd.is_null() {
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        }
+    }
+}
+
+/// Trigger a visible crimson spotlight pulse around the cursor on the customer's desktop.
+pub fn trigger_spotlight() {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let prev = LAST_SPOTLIGHT_MS.load(Ordering::SeqCst);
+    if now_ms.saturating_sub(prev) < 250 {
+        return;
+    }
+    LAST_SPOTLIGHT_MS.store(now_ms, Ordering::SeqCst);
+    std::thread::spawn(|| {
+        let _ = spawn_in_user_session("--metdesk-spotlight");
+    });
+}
+
 unsafe fn load_embedded_icon(size: i32) -> HICON {
-    // Parse ICO directory to find best PNG/BMP entry around `size`.
     if ICON_BYTES.len() < 6 {
         return std::ptr::null_mut();
     }
@@ -69,36 +136,90 @@ unsafe fn load_embedded_icon(size: i32) -> HICON {
     )
 }
 
-unsafe extern "system" fn wnd_proc(
+unsafe fn exclude_from_capture(hwnd: HWND) {
+    let user32 = GetModuleHandleA(b"user32.dll\0".as_ptr() as *const i8);
+    if !user32.is_null() {
+        let proc = GetProcAddress(user32, b"SetWindowDisplayAffinity\0".as_ptr() as *const i8);
+        if !proc.is_null() {
+            let set_affinity: extern "system" fn(HWND, DWORD) -> BOOL = std::mem::transmute(proc);
+            set_affinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        }
+    }
+}
+
+unsafe extern "system" fn privacy_wnd_proc(
     hwnd: HWND,
     msg: UINT,
     w_param: WPARAM,
     l_param: LPARAM,
 ) -> LRESULT {
     match msg {
+        WM_TIMER => {
+            if w_param == TIMER_TOPMOST_ID {
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+            0
+        }
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
             let hdc = BeginPaint(hwnd, &mut ps);
             if !hdc.is_null() {
                 let mut rect: RECT = std::mem::zeroed();
                 GetClientRect(hwnd, &mut rect);
-                // Fill with black brush
-                FillRect(hdc, &rect, GetSysColorBrush(COLOR_WINDOWFRAME) as HBRUSH);
-                let icon = load_embedded_icon(128);
+                // Deep obsidian-crimson background (BGR: 0x000B080F)
+                let bg_brush = CreateSolidBrush(0x000B080F);
+                FillRect(hdc, &rect, bg_brush);
+                DeleteObject(bg_brush as _);
+
+                // Center on primary screen relative to virtual desktop origin
+                let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+                let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+                let pw = GetSystemMetrics(SM_CXSCREEN);
+                let ph = GetSystemMetrics(SM_CYSCREEN);
+                let cx = -vx + pw / 2;
+                let cy = -vy + ph / 2;
+
+                // Subtle crimson circular ring behind the Metsim logo
+                let ring_pen = CreatePen(PS_SOLID as _, 4, 0x002626DC); // BGR for #DC2626
+                let old_pen = SelectObject(hdc, ring_pen as _);
+                let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH as _));
+                Ellipse(hdc, cx - 108, cy - 138, cx + 108, cy + 78);
+                SelectObject(hdc, old_brush);
+                SelectObject(hdc, old_pen);
+                DeleteObject(ring_pen as _);
+
+                let icon = load_embedded_icon(144);
                 if !icon.is_null() {
-                    let w = rect.right - rect.left;
-                    let h = rect.bottom - rect.top;
-                    let ix = (w - 128) / 2;
-                    let iy = (h - 160) / 2;
-                    DrawIconEx(hdc, ix, iy, icon, 128, 128, 0, std::ptr::null_mut(), DI_NORMAL);
+                    DrawIconEx(
+                        hdc,
+                        cx - 72,
+                        cy - 102,
+                        icon,
+                        144,
+                        144,
+                        0,
+                        std::ptr::null_mut(),
+                        DI_NORMAL,
+                    );
                     DestroyIcon(icon);
                 }
+
+                SetBkMode(hdc, TRANSPARENT as _);
+                SetTextColor(hdc, 0x00F5F5F7);
                 let text = wide("MetDesk — Privacy Mode Active");
                 let mut text_rect = RECT {
-                    left: rect.left,
-                    top: (rect.bottom - rect.top) / 2 + 64,
-                    right: rect.right,
-                    bottom: rect.bottom,
+                    left: cx - 320,
+                    top: cy + 96,
+                    right: cx + 320,
+                    bottom: cy + 148,
                 };
                 DrawTextW(
                     hdc,
@@ -112,6 +233,7 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_DESTROY => {
+            KillTimer(hwnd, TIMER_TOPMOST_ID);
             OVERLAY_HWND.store(0, Ordering::SeqCst);
             PostQuitMessage(0);
             0
@@ -120,16 +242,17 @@ unsafe extern "system" fn wnd_proc(
     }
 }
 
-pub fn show() {
-    if OVERLAY_HWND.load(Ordering::SeqCst) != 0 {
-        return;
-    }
-    std::thread::spawn(|| unsafe {
+/// Entrypoint for `MetDesk.exe --metdesk-privacy-overlay` (runs in Session 1).
+pub fn run_overlay_process() {
+    // Install Session-1 low-level keyboard & mouse hook that blocks ALL local keys
+    // (including Ctrl+P) while allowing remote technician input through.
+    let _ = super::win_input::hook();
+    unsafe {
         let hinstance = GetModuleHandleW(std::ptr::null());
         let class_name = wide("MetDeskPrivacyLogoOverlay");
         let wc = WNDCLASSW {
             style: CS_HREDRAW | CS_VREDRAW,
-            lpfnWndProc: Some(wnd_proc),
+            lpfnWndProc: Some(privacy_wnd_proc),
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: hinstance,
@@ -141,20 +264,20 @@ pub fn show() {
         };
         RegisterClassW(&wc);
 
-        let screen_w = GetSystemMetrics(SM_CXSCREEN);
-        let screen_h = GetSystemMetrics(SM_CYSCREEN);
-        let win_w = 420;
-        let win_h = 260;
-        let x = (screen_w - win_w) / 2;
-        let y = (screen_h - win_h) / 2;
+        let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        let vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        let win_w = if vw > 0 { vw } else { GetSystemMetrics(SM_CXSCREEN) };
+        let win_h = if vh > 0 { vh } else { GetSystemMetrics(SM_CYSCREEN) };
 
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class_name.as_ptr(),
-            wide("MetDesk").as_ptr(),
+            wide("MetDesk Privacy Mode").as_ptr(),
             WS_POPUP | WS_VISIBLE,
-            x,
-            y,
+            vx,
+            vy,
             win_w,
             win_h,
             std::ptr::null_mut(),
@@ -162,36 +285,143 @@ pub fn show() {
             hinstance,
             std::ptr::null_mut(),
         );
-        if hwnd.is_null() {
-            return;
-        }
-        // Exclude from remote screen capture so technician sees the real desktop.
-        let user32 = GetModuleHandleA(b"user32.dll\0".as_ptr() as *const i8);
-        if !user32.is_null() {
-            let proc = GetProcAddress(user32, b"SetWindowDisplayAffinity\0".as_ptr() as *const i8);
-            if !proc.is_null() {
-                let set_affinity: extern "system" fn(HWND, DWORD) -> BOOL =
-                    std::mem::transmute(proc);
-                set_affinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        if !hwnd.is_null() {
+            exclude_from_capture(hwnd);
+            OVERLAY_HWND.store(hwnd as isize, Ordering::SeqCst);
+            SetTimer(hwnd, TIMER_TOPMOST_ID, 200, None);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            UpdateWindow(hwnd);
+
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
             }
         }
-        OVERLAY_HWND.store(hwnd as isize, Ordering::SeqCst);
-        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        UpdateWindow(hwnd);
-
-        let mut msg: MSG = std::mem::zeroed();
-        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    });
+    }
+    let _ = super::win_input::unhook();
 }
 
-pub fn hide() {
-    let raw = OVERLAY_HWND.swap(0, Ordering::SeqCst);
-    if raw != 0 {
-        unsafe {
-            PostMessageW(raw as HWND, WM_CLOSE, 0, 0);
+unsafe extern "system" fn spotlight_wnd_proc(
+    hwnd: HWND,
+    msg: UINT,
+    w_param: WPARAM,
+    l_param: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_TIMER => {
+            if w_param == TIMER_SPOTLIGHT_ID {
+                let frame = SPOTLIGHT_FRAME.fetch_add(1, Ordering::SeqCst) + 1;
+                if frame >= 22 {
+                    KillTimer(hwnd, TIMER_SPOTLIGHT_ID);
+                    DestroyWindow(hwnd);
+                } else {
+                    let alpha = ((22 - frame) * 240 / 22).clamp(20, 240) as u8;
+                    SetLayeredWindowAttributes(
+                        hwnd,
+                        0x00010101,
+                        alpha,
+                        LWA_COLORKEY | LWA_ALPHA,
+                    );
+                    InvalidateRect(hwnd, std::ptr::null(), 1);
+                }
+            }
+            0
+        }
+        WM_PAINT => {
+            let mut ps: PAINTSTRUCT = std::mem::zeroed();
+            let hdc = BeginPaint(hwnd, &mut ps);
+            if !hdc.is_null() {
+                let mut rect: RECT = std::mem::zeroed();
+                GetClientRect(hwnd, &mut rect);
+                // Color-key transparent background (RGB 1,1,1)
+                let key_brush = CreateSolidBrush(0x00010101);
+                FillRect(hdc, &rect, key_brush);
+                DeleteObject(key_brush as _);
+
+                let frame = SPOTLIGHT_FRAME.load(Ordering::SeqCst) as i32;
+                let cx = (rect.right - rect.left) / 2;
+                let cy = (rect.bottom - rect.top) / 2;
+                let r_outer = 18 + frame * 3;
+                let r_inner = 10 + frame * 2;
+
+                let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH as _));
+                // Outer glowing crimson ring (BGR for #EF4444 = 0x004444EF)
+                let pen_outer = CreatePen(PS_SOLID as _, 6, 0x004444EF);
+                let old_pen = SelectObject(hdc, pen_outer as _);
+                Ellipse(hdc, cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer);
+
+                // Inner bright coral-red ring (BGR for #FCA5A5 = 0x00A5A5FC)
+                let pen_inner = CreatePen(PS_SOLID as _, 3, 0x00A5A5FC);
+                SelectObject(hdc, pen_inner as _);
+                Ellipse(hdc, cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner);
+
+                SelectObject(hdc, old_pen);
+                SelectObject(hdc, old_brush);
+                DeleteObject(pen_outer as _);
+                DeleteObject(pen_inner as _);
+            }
+            EndPaint(hwnd, &ps);
+            0
+        }
+        WM_DESTROY => {
+            PostQuitMessage(0);
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, w_param, l_param),
+    }
+}
+
+/// Entrypoint for `MetDesk.exe --metdesk-spotlight` (runs in Session 1).
+pub fn run_spotlight_process() {
+    SPOTLIGHT_FRAME.store(0, Ordering::SeqCst);
+    unsafe {
+        let mut pt = POINT { x: 0, y: 0 };
+        if GetCursorPos(&mut pt) == 0 {
+            return;
+        }
+        let hinstance = GetModuleHandleW(std::ptr::null());
+        let class_name = wide("MetDeskCtrlSpotlight");
+        let wc = WNDCLASSW {
+            style: CS_HREDRAW | CS_VREDRAW,
+            lpfnWndProc: Some(spotlight_wnd_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: hinstance,
+            hIcon: std::ptr::null_mut(),
+            hCursor: std::ptr::null_mut(),
+            hbrBackground: std::ptr::null_mut(),
+            lpszMenuName: std::ptr::null(),
+            lpszClassName: class_name.as_ptr(),
+        };
+        RegisterClassW(&wc);
+
+        let size = 200;
+        let hwnd = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class_name.as_ptr(),
+            wide("MetDesk Spotlight").as_ptr(),
+            WS_POPUP | WS_VISIBLE,
+            pt.x - size / 2,
+            pt.y - size / 2,
+            size,
+            size,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            hinstance,
+            std::ptr::null_mut(),
+        );
+        if !hwnd.is_null() {
+            SetLayeredWindowAttributes(hwnd, 0x00010101, 240, LWA_COLORKEY | LWA_ALPHA);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            UpdateWindow(hwnd);
+            SetTimer(hwnd, TIMER_SPOTLIGHT_ID, 28, None);
+
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
         }
     }
 }

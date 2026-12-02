@@ -249,17 +249,17 @@ class MyTheme {
   MyTheme._();
 
   static const Color grayBg = Color(0xFFEFEFF2);
-  static const Color accent = Color(0xFF06B6D4);
-  static const Color accent50 = Color(0x7706B6D4);
-  static const Color accent80 = Color(0xCC06B6D4);
-  static const Color canvasColor = Color(0xFF060B14);
-  static const Color border = Color(0xFF1E2D45);
-  static const Color idColor = Color(0xFF22D3EE);
-  static const Color darkGray = Color(0xFF8B949E);
-  static const Color cmIdColor = Color(0xFF10B981);
+  static const Color accent = Color(0xFFDC2626);
+  static const Color accent50 = Color(0x77DC2626);
+  static const Color accent80 = Color(0xCCDC2626);
+  static const Color canvasColor = Color(0xFF0A0506);
+  static const Color border = Color(0xFF3F1D22);
+  static const Color idColor = Color(0xFFF87171);
+  static const Color darkGray = Color(0xFF9CA3AF);
+  static const Color cmIdColor = Color(0xFFEF4444);
   static const Color dark = Colors.black87;
-  static const Color button = Color(0xFF06B6D4);
-  static const Color hoverBorder = Color(0xFF22D3EE);
+  static const Color button = Color(0xFFDC2626);
+  static const Color hoverBorder = Color(0xFFEF4444);
 
   // ListTile
   static const ListTileThemeData listTileTheme = ListTileThemeData(
@@ -452,7 +452,7 @@ class MyTheme {
         style:
             MenuStyle(backgroundColor: MaterialStatePropertyAll(Colors.white))),
     colorScheme: ColorScheme.light(
-        primary: Colors.blue, secondary: accent, background: grayBg),
+        primary: Color(0xFFDC2626), secondary: accent, background: grayBg),
     popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -471,42 +471,42 @@ class MyTheme {
   static ThemeData darkTheme = ThemeData(
     useMaterial3: false,
     brightness: Brightness.dark,
-    hoverColor: Color(0xFF21262D),
-    scaffoldBackgroundColor: Color(0xFF0D1117),
-    dialogBackgroundColor: Color(0xFF161B22),
-    dividerColor: Color(0xFF30363D),
+    hoverColor: Color(0xFF2A1216),
+    scaffoldBackgroundColor: Color(0xFF0A0506),
+    dialogBackgroundColor: Color(0xFF150A0C),
+    dividerColor: Color(0xFF3F1D22),
     appBarTheme: AppBarTheme(
-      backgroundColor: Color(0xFF161B22),
+      backgroundColor: Color(0xFF150A0C),
       shadowColor: Colors.transparent,
     ),
     dialogTheme: DialogTheme(
       elevation: 18,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(24.0),
         side: BorderSide(
-          width: 1,
-          color: Color(0xFF30363D),
+          width: 1.2,
+          color: Color(0xFF4C1D24),
         ),
       ),
     ),
     scrollbarTheme: scrollbarThemeDark,
     inputDecorationTheme: (isDesktop || isWebDesktop)
         ? InputDecorationTheme(
-            fillColor: Color(0xFF0D1117),
+            fillColor: Color(0xFF0E0708),
             filled: true,
             isDense: true,
-            hintStyle: TextStyle(color: Color(0xFF8B949E)),
+            hintStyle: TextStyle(color: Color(0xFF9CA3AF)),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Color(0xFF30363D), width: 1.2),
+              borderRadius: BorderRadius.circular(22),
+              borderSide: BorderSide(color: Color(0xFF4C1D24), width: 1.2),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: MyTheme.accent, width: 1.6),
+              borderRadius: BorderRadius.circular(22),
+              borderSide: BorderSide(color: MyTheme.accent, width: 1.8),
             ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Color(0xFF30363D)),
+              borderRadius: BorderRadius.circular(22),
+              borderSide: BorderSide(color: Color(0xFF4C1D24)),
             ),
           )
         : null,
@@ -514,21 +514,21 @@ class MyTheme {
       titleLarge: TextStyle(
         fontSize: 19,
         fontWeight: FontWeight.w600,
-        color: Color(0xFFF0F6FC),
+        color: Color(0xFFFAF5F5),
       ),
       titleSmall: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w500,
-        color: Color(0xFFE6EDF3),
+        color: Color(0xFFF3E8EA),
       ),
       bodySmall: TextStyle(
         fontSize: 12.5,
-        color: Color(0xFF9CA3AF),
+        color: Color(0xFFB39EA2),
         height: 1.35,
       ),
       bodyMedium: TextStyle(
         fontSize: 14,
-        color: Color(0xFFE6EDF3),
+        color: Color(0xFFF3E8EA),
         height: 1.35,
       ),
       labelLarge: TextStyle(
@@ -537,12 +537,12 @@ class MyTheme {
         color: MyTheme.accent,
       ),
     ),
-    cardColor: Color(0xFF161B22),
-    hintColor: Color(0xFF8B949E),
+    cardColor: Color(0xFF150A0C),
+    hintColor: Color(0xFF9CA3AF),
     visualDensity: VisualDensity.adaptivePlatformDensity,
     tabBarTheme: const TabBarTheme(
-      labelColor: Color(0xFFF0F6FC),
-      unselectedLabelColor: Color(0xFF8B949E),
+      labelColor: Color(0xFFFAF5F5),
+      unselectedLabelColor: Color(0xFF9E8A8E),
     ),
     tooltipTheme: tooltipTheme(),
     splashColor: (isDesktop || isWebDesktop) ? Colors.transparent : null,
@@ -552,10 +552,10 @@ class MyTheme {
         ? TextButtonThemeData(
             style: TextButton.styleFrom(
               splashFactory: NoSplash.splashFactory,
-              disabledForegroundColor: Color(0xFF6E7681),
-              foregroundColor: Color(0xFFE6EDF3),
+              disabledForegroundColor: Color(0xFF6E5A5E),
+              foregroundColor: Color(0xFFF3E8EA),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10.0),
+                borderRadius: BorderRadius.circular(20.0),
               ),
             ),
           )
@@ -566,20 +566,20 @@ class MyTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         disabledForegroundColor: Colors.white54,
-        disabledBackgroundColor: Color(0xFF21262D),
+        disabledBackgroundColor: Color(0xFF2A1216),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(22.0),
         ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        backgroundColor: Color(0xFF161B22),
-        side: BorderSide(color: Color(0xFF30363D), width: 1),
-        disabledForegroundColor: Color(0xFF6E7681),
-        foregroundColor: Color(0xFFF0F6FC),
+        backgroundColor: Color(0xFF1A0C0F),
+        side: BorderSide(color: Color(0xFF5C222B), width: 1.2),
+        disabledForegroundColor: Color(0xFF6E5A5E),
+        foregroundColor: Color(0xFFFAF5F5),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(22.0),
         ),
       ),
     ),
@@ -589,21 +589,21 @@ class MyTheme {
     listTileTheme: listTileTheme,
     menuBarTheme: MenuBarThemeData(
         style: MenuStyle(
-            backgroundColor: MaterialStatePropertyAll(Color(0xFF161B22)))),
+            backgroundColor: MaterialStatePropertyAll(Color(0xFF150A0C)))),
     colorScheme: ColorScheme.dark(
       primary: MyTheme.accent,
-      secondary: Color(0xFF38BDF8),
-      background: Color(0xFF161B22),
-      surface: Color(0xFF161B22),
+      secondary: Color(0xFFEF4444),
+      background: Color(0xFF150A0C),
+      surface: Color(0xFF150A0C),
       onPrimary: Colors.white,
-      onBackground: Color(0xFFF0F6FC),
-      onSurface: Color(0xFFF0F6FC),
+      onBackground: Color(0xFFFAF5F5),
+      onSurface: Color(0xFFFAF5F5),
     ),
     popupMenuTheme: PopupMenuThemeData(
-        color: Color(0xFF161B22),
+        color: Color(0xFF150A0C),
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: Color(0xFF30363D)),
-          borderRadius: BorderRadius.all(Radius.circular(10.0)),
+          side: BorderSide(color: Color(0xFF4C1D24)),
+          borderRadius: BorderRadius.all(Radius.circular(18.0)),
         )),
   ).copyWith(
     extensions: <ThemeExtension<dynamic>>[

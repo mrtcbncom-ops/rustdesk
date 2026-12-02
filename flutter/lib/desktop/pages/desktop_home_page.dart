@@ -60,83 +60,131 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
     return _buildBlock(
-      child: Container(
-        color: const Color(0xFF060B14),
-        child: Column(
-          children: [
-            _buildMetDeskTopBar(context),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0D1526),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: const Color(0xFF1E2D45),
-                            width: 1.2,
-                          ),
-                        ),
-                        child: buildLeftPane(context),
-                      ),
-                    ),
-                    if (!isIncomingOnly) const SizedBox(width: 16),
-                    if (!isIncomingOnly)
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0D1526),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: const Color(0xFF1E2D45),
-                                width: 1.2,
-                              ),
-                            ),
-                            child: buildRightPane(context),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+      child: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(-0.35, -0.35),
+                radius: 1.35,
+                colors: [
+                  Color(0xFF280B10),
+                  Color(0xFF120608),
+                  Color(0xFF070304),
+                ],
               ),
             ),
-          ],
-        ),
+            child: Column(
+              children: [
+                _buildMetDeskTopBar(context),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(34),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0xFF1C0A0E), Color(0xFF110608)],
+                              ),
+                              borderRadius: BorderRadius.circular(34),
+                              border: Border.all(
+                                color: const Color(0xFFDC2626).withOpacity(0.45),
+                                width: 1.4,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFDC2626).withOpacity(0.14),
+                                  blurRadius: 24,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: buildLeftPane(context),
+                          ),
+                        ),
+                        if (!isIncomingOnly) const SizedBox(width: 18),
+                        if (!isIncomingOnly)
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(34),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFF18090C), Color(0xFF0E0507)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(34),
+                                  border: Border.all(
+                                    color: const Color(0xFF5C1E26),
+                                    width: 1.3,
+                                  ),
+                                ),
+                                child: buildRightPane(context),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const _MetDeskCircularSplashOverlay(),
+        ],
       ),
     );
   }
 
   Widget _buildMetDeskTopBar(BuildContext context) {
     return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
+      margin: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+      height: 54,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [Color(0xFF0B1324), Color(0xFF0F1D36)],
+          colors: [Color(0xFF240A0E), Color(0xFF3A1016), Color(0xFF1C080B)],
         ),
-        border: Border(
-          bottom: BorderSide(color: Color(0xFF1E2D45), width: 1),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: const Color(0xFFDC2626).withOpacity(0.55),
+          width: 1.2,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFDC2626).withOpacity(0.18),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          Image.asset(
-            'assets/icon.png',
-            width: 28,
-            height: 28,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.desktop_mac_rounded,
-              color: Color(0xFF06B6D4),
-              size: 24,
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFFDC2626).withOpacity(0.22),
+              border: Border.all(color: const Color(0xFFEF4444), width: 1.2),
+            ),
+            child: Image.asset(
+              'assets/icon.png',
+              width: 24,
+              height: 24,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.radar_rounded,
+                color: Color(0xFFEF4444),
+                size: 22,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -144,33 +192,33 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             'MetDesk',
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.6,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.9,
               color: Colors.white,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withOpacity(0.15),
+              color: const Color(0xFFDC2626).withOpacity(0.24),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: const Color(0xFF10B981).withOpacity(0.45),
+                color: const Color(0xFFF87171).withOpacity(0.55),
               ),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.circle, size: 7, color: Color(0xFF10B981)),
+                Icon(Icons.circle, size: 7, color: Color(0xFFEF4444)),
                 SizedBox(width: 5),
                 Text(
-                  'SECURE',
+                  'LIVE',
                   style: TextStyle(
                     fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                    color: Color(0xFFA7F3D0),
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                    color: Color(0xFFFECACA),
                   ),
                 ),
               ],
@@ -179,11 +227,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           const Spacer(),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF06B6D4),
-              foregroundColor: const Color(0xFF06101C),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(24),
               ),
             ),
             icon: const Icon(Icons.groups_rounded, size: 17),
@@ -197,15 +245,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ),
           if (!bind.isDisableSettings()) ...[
             const SizedBox(width: 8),
-            IconButton(
-              tooltip: translate('Settings'),
-              icon: const Icon(Icons.tune_rounded,
-                  color: Colors.white70, size: 20),
-              onPressed: () {
-                if (DesktopSettingPage.tabKeys.isNotEmpty) {
-                  DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
-                }
-              },
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF2A1014),
+                border: Border.all(color: const Color(0xFF5C1E26)),
+              ),
+              child: IconButton(
+                tooltip: translate('Settings'),
+                icon: const Icon(Icons.tune_rounded,
+                    color: Color(0xFFFECACA), size: 19),
+                onPressed: () {
+                  if (DesktopSettingPage.tabKeys.isNotEmpty) {
+                    DesktopSettingPage.switch2page(
+                        DesktopSettingPage.tabKeys[0]);
+                  }
+                },
+              ),
             ),
           ],
         ],
@@ -223,53 +279,59 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final isOutgoingOnly = bind.isOutgoingOnly();
     final children = <Widget>[
       if (!isOutgoingOnly) buildPresetPasswordWarning(),
-      Container(
-        margin: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0E1B2E), Color(0xFF0B1320)],
+      Center(
+        child: Container(
+          width: 178,
+          height: 178,
+          margin: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const RadialGradient(
+              colors: [
+                Color(0xFF541219),
+                Color(0xFF26090D),
+                Color(0xFF140608),
+              ],
+            ),
+            border: Border.all(
+              color: const Color(0xFFEF4444),
+              width: 2.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFFDC2626).withOpacity(0.45),
+                blurRadius: 28,
+                spreadRadius: 2,
+              ),
+            ],
           ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: MyTheme.accent.withOpacity(0.35),
-            width: 1.2,
-          ),
-        ),
-        child: Column(
-          children: [
-            loadLogo(),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withOpacity(0.15),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFF10B981).withOpacity(0.4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(height: 62, child: loadLogo()),
+              const SizedBox(height: 8),
+              const Text(
+                'METDESK',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 2.2,
+                  color: Colors.white,
                 ),
               ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.verified_user_rounded,
-                      size: 13, color: Color(0xFF10B981)),
-                  SizedBox(width: 5),
-                  Text(
-                    'MetDesk Secure Remote',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFD1FAE5),
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 2),
+              const Text(
+                'REMOTE HUB',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.6,
+                  color: Color(0xFFFCA5A5),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       buildTip(context),
@@ -764,12 +826,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
+      final setupDone =
+          bind.mainGetLocalOption(key: 'permissions-setup-done') == 'Y';
       final missingScreen =
           !(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false));
       final missingAcc =
           !isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false);
       final missingInput = !bind.mainIsCanInputMonitoring(prompt: false);
-      if (missingScreen || missingAcc || missingInput) {
+      if (!setupDone && (missingScreen || missingAcc || missingInput)) {
         return buildInstallCard(
           "Permissions",
           "Grant all permissions once to stabilize connections and enable remote control.",
@@ -1112,10 +1176,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ),
                 ElevatedButton(
                   onPressed: () {
-                    if (allOk) {
-                      bind.mainSetLocalOption(
-                          key: 'permissions-setup-done', value: 'Y');
-                    }
+                    bind.mainSetLocalOption(
+                        key: 'permissions-setup-done', value: 'Y');
                     Navigator.of(dialogCtx).pop();
                     if (mounted) setState(() {});
                   },
@@ -1574,4 +1636,132 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       onCancel: close,
     );
   });
+}
+
+/// MetDesk: CorelDRAW-inspired circular glowing crimson startup splash emblem.
+class _MetDeskCircularSplashOverlay extends StatefulWidget {
+  const _MetDeskCircularSplashOverlay();
+
+  @override
+  State<_MetDeskCircularSplashOverlay> createState() =>
+      _MetDeskCircularSplashOverlayState();
+}
+
+class _MetDeskCircularSplashOverlayState
+    extends State<_MetDeskCircularSplashOverlay>
+    with SingleTickerProviderStateMixin {
+  static bool _hasShownOnce = false;
+  late final AnimationController _ctrl;
+  bool _dismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dismissed = _hasShownOnce;
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1450),
+    );
+    if (!_hasShownOnce) {
+      _hasShownOnce = true;
+      _ctrl.forward().whenComplete(() {
+        if (mounted) {
+          setState(() => _dismissed = true);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_dismissed) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.value;
+        final opacity = t < 0.72 ? 1.0 : ((1.0 - t) / 0.28).clamp(0.0, 1.0);
+        final scale = 0.86 + (t < 0.3 ? (t / 0.3) * 0.14 : 0.14);
+        return IgnorePointer(
+          ignoring: t > 0.72,
+          child: Opacity(
+            opacity: opacity,
+            child: Container(
+              color: const Color(0xEA080304),
+              child: Center(
+                child: Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 280,
+                    height: 280,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const RadialGradient(
+                        colors: [
+                          Color(0xFF7F1D1D),
+                          Color(0xFF3B0B10),
+                          Color(0xFF140507),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: const Color(0xFFEF4444),
+                        width: 3.0,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFDC2626).withOpacity(0.55),
+                          blurRadius: 48,
+                          spreadRadius: 6,
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Image.asset(
+                          'assets/icon.png',
+                          width: 96,
+                          height: 96,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.radar_rounded,
+                            color: Color(0xFFEF4444),
+                            size: 84,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'MetDesk',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 2.0,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'SECURE REMOTE SUPPORT',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2.2,
+                            color: Color(0xFFFCA5A5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

@@ -797,7 +797,7 @@ static void ShowPrivacyLogoOverlaysOnMainThread() {
             logoImage = [NSApp applicationIconImage];
         }
 
-        NSColor *bgColor = [NSColor colorWithSRGBRed:0.051 green:0.067 blue:0.090 alpha:1.0];
+        NSColor *bgColor = [NSColor colorWithSRGBRed:0.055 green:0.031 blue:0.035 alpha:1.0];
         for (NSScreen *screen in [NSScreen screens]) {
             NSRect frame = [screen frame];
             NSWindow *win = [[NSWindow alloc]
@@ -942,4 +942,79 @@ extern "C" bool MacSetPrivacyMode(bool on) {
     } else {
         return TurnOffPrivacyModeInternal();
     }
+}
+
+// MetDesk: native crimson spotlight ring around mouse cursor on customer's macOS screen.
+@interface MetDeskSpotlightView : NSView
+@property (nonatomic, assign) CGFloat progress;
+@end
+
+@implementation MetDeskSpotlightView
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    [[NSColor clearColor] setFill];
+    NSRectFill([self bounds]);
+    CGFloat alpha = MAX(0.0, 1.0 - self.progress);
+    CGFloat cx = [self bounds].size.width / 2.0;
+    CGFloat cy = [self bounds].size.height / 2.0;
+    CGFloat rOuter = 16.0 + self.progress * 64.0;
+    CGFloat rInner = 8.0 + self.progress * 36.0;
+
+    NSColor *outerColor = [NSColor colorWithSRGBRed:0.937 green:0.267 blue:0.267 alpha:alpha * 0.95];
+    [outerColor setStroke];
+    NSBezierPath *outerPath = [NSBezierPath bezierPathWithOvalInRect:
+        NSMakeRect(cx - rOuter, cy - rOuter, rOuter * 2.0, rOuter * 2.0)];
+    [outerPath setLineWidth:5.0];
+    [outerPath stroke];
+
+    NSColor *innerColor = [NSColor colorWithSRGBRed:0.988 green:0.647 blue:0.647 alpha:alpha * 0.85];
+    [innerColor setStroke];
+    NSBezierPath *innerPath = [NSBezierPath bezierPathWithOvalInRect:
+        NSMakeRect(cx - rInner, cy - rInner, rInner * 2.0, rInner * 2.0)];
+    [innerPath setLineWidth:2.5];
+    [innerPath stroke];
+}
+@end
+
+extern "C" void MacTriggerCtrlSpotlight() {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSPoint loc = [NSEvent mouseLocation];
+        CGFloat size = 180.0;
+        NSRect frame = NSMakeRect(loc.x - size / 2.0, loc.y - size / 2.0, size, size);
+        NSWindow *win = [[NSWindow alloc]
+            initWithContentRect:frame
+                      styleMask:NSWindowStyleMaskBorderless
+                        backing:NSBackingStoreBuffered
+                          defer:NO];
+        [win setOpaque:NO];
+        [win setBackgroundColor:[NSColor clearColor]];
+        [win setHasShadow:NO];
+        [win setIgnoresMouseEvents:YES];
+        [win setLevel:NSScreenSaverWindowLevel];
+        [win setCollectionBehavior:
+            NSWindowCollectionBehaviorCanJoinAllSpaces |
+            NSWindowCollectionBehaviorFullScreenAuxiliary |
+            NSWindowCollectionBehaviorStationary];
+        [win setReleasedWhenClosed:NO];
+
+        MetDeskSpotlightView *view = [[[MetDeskSpotlightView alloc]
+            initWithFrame:NSMakeRect(0, 0, size, size)] autorelease];
+        view.progress = 0.0;
+        [win setContentView:view];
+        [win orderFrontRegardless];
+
+        __block int step = 0;
+        [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *timer) {
+            step++;
+            if (step >= 22) {
+                [timer invalidate];
+                [win orderOut:nil];
+                [win close];
+                [win release];
+            } else {
+                view.progress = (CGFloat)step / 22.0;
+                [view setNeedsDisplay:YES];
+            }
+        }];
+    });
 }

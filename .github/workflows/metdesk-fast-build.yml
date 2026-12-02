@@ -1,0 +1,13 @@
+name: MetDesk Fast Build (Windows x64 + macOS)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run-metdesk-fast-build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: "nightly"
+      fast-metdesk-only: true

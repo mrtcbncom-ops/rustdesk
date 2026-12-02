@@ -1568,6 +1568,31 @@ pub async fn lock_screen() {
     }
 }
 
+/// MetDesk: detect Ctrl keydown across both Map mode (Chr/rdev) and Translate mode (ControlKey).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn is_ctrl_keydown(evt: &KeyEvent) -> bool {
+    if !evt.down {
+        return false;
+    }
+    match &evt.union {
+        Some(key_event::Union::ControlKey(ck)) => matches!(
+            ck.enum_value(),
+            Ok(ControlKey::Control | ControlKey::RControl)
+        ),
+        Some(key_event::Union::Chr(code)) => {
+            if is_legacy_mode(evt) {
+                false
+            } else {
+                matches!(
+                    crate::keyboard::keycode_to_rdev_key(*code),
+                    RdevKey::ControlLeft | RdevKey::ControlRight
+                )
+            }
+        }
+        _ => false,
+    }
+}
+
 #[inline]
 #[cfg(target_os = "linux")]
 pub fn handle_key(evt: &KeyEvent) {

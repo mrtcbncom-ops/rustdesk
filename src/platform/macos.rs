@@ -134,6 +134,11 @@ extern "C" {
     fn MacSetMode(display: u32, width: u32, height: u32, tryHiDPI: bool) -> BOOL;
     fn CGWarpMouseCursorPosition(newCursorPosition: CGPoint) -> CGError;
     fn CGAssociateMouseAndMouseCursorPosition(connected: BooleanT) -> CGError;
+    fn MacTriggerCtrlSpotlight();
+}
+
+pub fn trigger_ctrl_spotlight() {
+    unsafe { MacTriggerCtrlSpotlight() };
 }
 
 pub fn major_version() -> u32 {

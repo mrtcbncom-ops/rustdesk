@@ -266,13 +266,17 @@ class _ConnectionPageState extends State<ConnectionPage>
           children: [
             Container(
               margin: const EdgeInsets.fromLTRB(4, 18, 16, 4),
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
               decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(16),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF210B0F), Color(0xFF140709)],
+                ),
+                borderRadius: BorderRadius.circular(28),
                 border: Border.all(
-                  color: MyTheme.accent.withOpacity(0.28),
-                  width: 1.1,
+                  color: const Color(0xFFDC2626).withOpacity(0.45),
+                  width: 1.2,
                 ),
               ),
               child: Row(

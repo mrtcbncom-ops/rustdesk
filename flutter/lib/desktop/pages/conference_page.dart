@@ -128,10 +128,10 @@ class _ConferenceDialogState extends State<ConferenceDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const surfaceBg = Color(0xFF0D1424);
-    const cardBg = Color(0xFF131D31);
-    const accentTeal = Color(0xFF06B6D4);
-    const borderCol = Color(0xFF1E2D45);
+    const surfaceBg = Color(0xFF14090B);
+    const cardBg = Color(0xFF1F0E11);
+    const accentTeal = Color(0xFFDC2626);
+    const borderCol = Color(0xFF4C1D24);
 
     Widget tabButton(int idx, IconData icon, String label) {
       final active = _tabIndex == idx;

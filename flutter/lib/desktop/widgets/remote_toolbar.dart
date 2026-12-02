@@ -326,17 +326,17 @@ class ToolbarState {
 }
 
 class _ToolbarTheme {
-  // MetDesk floating glass-pill dock theme (distinct from stock RustDesk)
-  static const Color blueColor = Color(0xFF1E293B);
-  static const Color hoverBlueColor = Color(0xFF0EA5E9);
-  static const Color inactiveColor = Color(0xFF131B2B);
-  static const Color hoverInactiveColor = Color(0xFF334155);
+  // MetDesk Crimson-Obsidian floating pill dock theme
+  static const Color blueColor = Color(0xFF2A1115);
+  static const Color hoverBlueColor = Color(0xFFDC2626);
+  static const Color inactiveColor = Color(0xFF180A0C);
+  static const Color hoverInactiveColor = Color(0xFF451A20);
 
-  static const Color redColor = Color(0xFFE11D48);
-  static const Color hoverRedColor = Color(0xFFF43F5E);
-  static const Color dockSurfaceTop = Color(0xF00B1220);
-  static const Color dockSurfaceBottom = Color(0xF0111C30);
-  static const Color dockBorder = Color(0x660EA5E9);
+  static const Color redColor = Color(0xFFDC2626);
+  static const Color hoverRedColor = Color(0xFFEF4444);
+  static const Color dockSurfaceTop = Color(0xF2120709);
+  static const Color dockSurfaceBottom = Color(0xF21F0B0F);
+  static const Color dockBorder = Color(0x88EF4444);
   // kMinInteractiveDimension
   static const double height = 22.0;
   static const double dividerHeight = 12.0;
@@ -871,12 +871,14 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     final brandBadge = isHorizontal
         ? Container(
             margin: const EdgeInsets.only(right: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xFF0EA5E9).withOpacity(0.14),
-              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF991B1B), Color(0xFFDC2626)],
+              ),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: const Color(0xFF0EA5E9).withOpacity(0.45),
+                color: const Color(0xFFF87171).withOpacity(0.5),
                 width: 1,
               ),
             ),
@@ -887,7 +889,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
                   width: 7,
                   height: 7,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF10B981),
+                    color: Colors.white,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -897,8 +899,8 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ],
@@ -1133,8 +1135,8 @@ class _MonitorMenu extends StatelessWidget {
     required this.setRemoteState,
   }) : super(key: key);
 
-  bool get showMonitorsToolbar =>
-      bind.mainGetUserDefaultOption(key: kKeyShowMonitorsToolbar) == 'Y';
+  // MetDesk: always show 1-click inline monitor buttons (1, 2, ...) without a dropdown bar.
+  bool get showMonitorsToolbar => true;
 
   bool get supportIndividualWindows =>
       !isWeb && ffi.ffiModel.pi.isSupportMultiDisplay;
@@ -1234,11 +1236,11 @@ class _MonitorMenu extends StatelessWidget {
             vMargin: isMulti ? null : 12,
             topLevel: false,
             color: i == display.value
-                ? _ToolbarTheme.blueColor
+                ? const Color(0xFFDC2626)
                 : _ToolbarTheme.inactiveColor,
             hoverColor: i == display.value
-                ? _ToolbarTheme.hoverBlueColor
-                : _ToolbarTheme.hoverInactiveColor,
+                ? const Color(0xFFEF4444)
+                : _ToolbarTheme.hoverBlueColor,
             width: isAllMonitors ? width.value : null,
             icon: isAllMonitors
                 ? monitorsIcon
@@ -3869,7 +3871,7 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
           ],
         ),
         child: IconTheme(
-          data: const IconThemeData(color: Color(0xFF38BDF8)),
+          data: const IconThemeData(color: Color(0xFFF87171)),
           child: SizedBox(
             height: widget.isHorizontal ? 22 : null,
             width: widget.isHorizontal ? null : 22,

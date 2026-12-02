@@ -19,7 +19,7 @@ pub mod win_exclude_from_capture;
 #[cfg(windows)]
 mod win_input;
 #[cfg(windows)]
-mod win_logo_overlay;
+pub mod win_logo_overlay;
 #[cfg(windows)]
 pub mod win_mag;
 #[cfg(windows)]

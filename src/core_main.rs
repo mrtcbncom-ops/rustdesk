@@ -723,6 +723,18 @@ pub fn core_main() -> Option<CoreMainAction> {
                 crate::whiteboard::run();
             }
             return None;
+        } else if args[0] == "--metdesk-privacy-overlay" {
+            #[cfg(windows)]
+            {
+                crate::privacy_mode::win_logo_overlay::run_overlay_process();
+            }
+            return None;
+        } else if args[0] == "--metdesk-spotlight" {
+            #[cfg(windows)]
+            {
+                crate::privacy_mode::win_logo_overlay::run_spotlight_process();
+            }
+            return None;
         } else if args[0] == "-gtk-sudo" {
             // rustdesk service kill `rustdesk --` processes
             #[cfg(target_os = "linux")]

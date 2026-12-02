@@ -98,6 +98,14 @@ class _ChatPageBodyState extends State<_ChatPageBody> {
   final Map<String, String> _translations = {};
   final Set<String> _translating = {};
   bool _translatingInput = false;
+  // Supported translation target languages for both sides: Turkish, English, Spanish
+  String _targetLang = 'tr';
+
+  static const List<(String, String)> _langChoices = [
+    ('tr', 'TR'),
+    ('en', 'EN'),
+    ('es', 'ES'),
+  ];
 
   String _msgKey(ChatMessage msg) =>
       '${msg.createdAt.microsecondsSinceEpoch}::${msg.text}';
@@ -105,16 +113,11 @@ class _ChatPageBodyState extends State<_ChatPageBody> {
   Future<void> _translateMessage(ChatMessage msg) async {
     final key = _msgKey(msg);
     if (_translating.contains(key)) return;
-    if (_translations.containsKey(key)) {
-      setState(() {
-        _translations.remove(key);
-      });
-      return;
-    }
     setState(() {
       _translating.add(key);
     });
-    final translated = await ChatTranslator.translateText(msg.text);
+    final translated =
+        await ChatTranslator.translateText(msg.text, targetLang: _targetLang);
     if (!mounted) return;
     setState(() {
       _translating.remove(key);
@@ -128,7 +131,8 @@ class _ChatPageBodyState extends State<_ChatPageBody> {
     setState(() {
       _translatingInput = true;
     });
-    final translated = await ChatTranslator.translateText(text);
+    final translated =
+        await ChatTranslator.translateText(text, targetLang: _targetLang);
     if (!mounted) return;
     setState(() {
       _translatingInput = false;
@@ -139,11 +143,73 @@ class _ChatPageBodyState extends State<_ChatPageBody> {
     });
   }
 
+  Widget _buildTranslateLangBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).dividerColor, width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.translate_rounded, size: 15, color: MyTheme.accent),
+          const SizedBox(width: 6),
+          Text(
+            translate('Translate'),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const Spacer(),
+          ..._langChoices.map((pair) {
+            final code = pair.$1;
+            final label = pair.$2;
+            final selected = _targetLang == code;
+            return Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _targetLang = code),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? MyTheme.accent
+                        : Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected
+                          ? MyTheme.accent
+                          : Theme.of(context).dividerColor,
+                    ),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? Colors.white : Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: Consumer<ChatModel>(
+      child: Column(
+        children: [
+          _buildTranslateLangBar(),
+          Expanded(
+            child: Consumer<ChatModel>(
         builder: (context, chatModel, child) {
           final readOnly = widget.type == ChatPageType.mobileMain &&
                   (chatModel.currentKey.connId == ChatModel.clientModeID ||
@@ -327,6 +393,9 @@ class _ChatPageBodyState extends State<_ChatPageBody> {
             ],
           ).paddingOnly(bottom: 8);
         },
+      ),
+          ),
+        ],
       ),
     );
   }

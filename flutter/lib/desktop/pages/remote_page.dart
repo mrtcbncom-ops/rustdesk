@@ -1559,16 +1559,45 @@ class _CtrlMouseSpotlightOverlayState extends State<_CtrlMouseSpotlightOverlay>
     }
   }
 
+  void _switchMonitorShortcut(int displayIdx) {
+    if (!mounted) return;
+    final pi = widget.ffi.ffiModel.pi;
+    if (displayIdx < 0 || displayIdx >= pi.displays.length) return;
+    openMonitorInTheSameTab(displayIdx, widget.ffi, pi, updateCursorPos: false);
+  }
+
+  int? _digitKeyToMonitorIndex(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) return 0;
+    if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) return 1;
+    if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) return 2;
+    if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) return 3;
+    if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) return 4;
+    if (key == LogicalKeyboardKey.digit6 || key == LogicalKeyboardKey.numpad6) return 5;
+    if (key == LogicalKeyboardKey.digit7 || key == LogicalKeyboardKey.numpad7) return 6;
+    if (key == LogicalKeyboardKey.digit8 || key == LogicalKeyboardKey.numpad8) return 7;
+    if (key == LogicalKeyboardKey.digit9 || key == LogicalKeyboardKey.numpad9) return 8;
+    return null;
+  }
+
   bool _onKeyEvent(KeyEvent event) {
     if (event is KeyDownEvent) {
-      // MetDesk: Ctrl+K toggles Privacy Mode ON/OFF
-      if (event.logicalKey == LogicalKeyboardKey.keyK &&
-          HardwareKeyboard.instance.isControlPressed &&
+      final ctrlOnly = HardwareKeyboard.instance.isControlPressed &&
           !HardwareKeyboard.instance.isAltPressed &&
           !HardwareKeyboard.instance.isShiftPressed &&
-          !HardwareKeyboard.instance.isMetaPressed) {
+          !HardwareKeyboard.instance.isMetaPressed;
+      // MetDesk: Ctrl+K toggles Privacy Mode ON/OFF
+      if (ctrlOnly && event.logicalKey == LogicalKeyboardKey.keyK) {
         _togglePrivacyModeShortcut();
         return true;
+      }
+      // MetDesk: Ctrl+1..Ctrl+9 switches remote displays directly
+      if (ctrlOnly) {
+        final monitorIdx = _digitKeyToMonitorIndex(event.logicalKey);
+        if (monitorIdx != null &&
+            monitorIdx < widget.ffi.ffiModel.pi.displays.length) {
+          _switchMonitorShortcut(monitorIdx);
+          return true;
+        }
       }
       if (event.logicalKey == LogicalKeyboardKey.controlLeft ||
           event.logicalKey == LogicalKeyboardKey.controlRight) {

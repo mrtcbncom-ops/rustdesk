@@ -619,6 +619,7 @@ impl PrivacyMode for PrivacyModeImpl {
         guard.succeeded = true;
 
         allow_err!(super::win_input::hook());
+        super::win_logo_overlay::show();
 
         Ok(true)
     }
@@ -629,6 +630,7 @@ impl PrivacyMode for PrivacyModeImpl {
         state: Option<PrivacyModeState>,
     ) -> ResultType<()> {
         self.check_off_conn_id(conn_id)?;
+        super::win_logo_overlay::hide();
         super::win_input::unhook()?;
         let _tmp_ignore_changed_holder = crate::display_service::temp_ignore_displays_changed();
         self.restore();

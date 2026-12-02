@@ -1314,15 +1314,13 @@ impl Connection {
                             msg.down = true;
                         }
                         #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                        if msg.down {
-                            if let Some(key_event::Union::ControlKey(ck)) = &msg.union {
-                                if let Ok(
-                                    ControlKey::Control | ControlKey::RControl,
-                                ) = ck.enum_value()
-                                {
-                                    crate::whiteboard::trigger_ctrl_spotlight();
-                                }
-                            }
+                        if is_ctrl_keydown(&msg) {
+                            #[cfg(windows)]
+                            crate::privacy_mode::win_logo_overlay::trigger_spotlight();
+                            #[cfg(target_os = "macos")]
+                            crate::platform::macos::trigger_ctrl_spotlight();
+                            #[cfg(target_os = "linux")]
+                            crate::whiteboard::trigger_ctrl_spotlight();
                         }
                         CLICK_TIME.store(get_time(), Ordering::SeqCst);
                         handle_key(&msg);

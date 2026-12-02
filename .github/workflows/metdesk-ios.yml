@@ -12,10 +12,6 @@ env:
 jobs:
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
-    with:
-      upload-artifact: true
-      flutter-version: "3.22.3"
-      bridge-artifact-name: "bridge-artifact"
 
   build-metdesk-ios:
     name: Build MetDesk iOS IPA

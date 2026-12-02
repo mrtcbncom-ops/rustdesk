@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
 
 env:
-  FLUTTER_VERSION: "3.22.3"
-  RUST_VERSION: "1.90.0"
-  VCPKG_COMMIT_ID: "a8e7c5192f9002f36d2d4588267f2899038e73fd"
+  FLUTTER_VERSION: "3.24.5"
+  RUST_VERSION: "1.75"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VERSION: "1.5.3"
 
 jobs:
@@ -32,6 +32,11 @@ jobs:
         with:
           channel: "stable"
           flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Patch flutter
+        run: |
+          cd $(dirname $(dirname $(which flutter)))
+          git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11

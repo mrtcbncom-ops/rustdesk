@@ -326,17 +326,17 @@ class ToolbarState {
 }
 
 class _ToolbarTheme {
-  // MetDesk Crimson-Obsidian floating pill dock theme
-  static const Color blueColor = Color(0xFF2A1115);
-  static const Color hoverBlueColor = Color(0xFFDC2626);
-  static const Color inactiveColor = Color(0xFF180A0C);
-  static const Color hoverInactiveColor = Color(0xFF451A20);
+  // MetDesk MetsimWeb Navy + Cobalt Blue floating pill dock theme
+  static const Color blueColor = Color(0xFF13203B);
+  static const Color hoverBlueColor = Color(0xFF0066CC);
+  static const Color inactiveColor = Color(0xFF0F172A);
+  static const Color hoverInactiveColor = Color(0xFF1E293B);
 
   static const Color redColor = Color(0xFFDC2626);
   static const Color hoverRedColor = Color(0xFFEF4444);
-  static const Color dockSurfaceTop = Color(0xF2120709);
-  static const Color dockSurfaceBottom = Color(0xF21F0B0F);
-  static const Color dockBorder = Color(0x88EF4444);
+  static const Color dockSurfaceTop = Color(0xF50B1121);
+  static const Color dockSurfaceBottom = Color(0xF50F172A);
+  static const Color dockBorder = Color(0x993B82F6);
   // kMinInteractiveDimension
   static const double height = 22.0;
   static const double dividerHeight = 12.0;
@@ -874,11 +874,11 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF991B1B), Color(0xFFDC2626)],
+                colors: [Color(0xFF004C99), Color(0xFF0066CC)],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: const Color(0xFFF87171).withOpacity(0.5),
+                color: const Color(0xFF60A5FA).withOpacity(0.55),
                 width: 1,
               ),
             ),
@@ -1236,10 +1236,10 @@ class _MonitorMenu extends StatelessWidget {
             vMargin: isMulti ? null : 12,
             topLevel: false,
             color: i == display.value
-                ? const Color(0xFFDC2626)
+                ? const Color(0xFF0066CC)
                 : _ToolbarTheme.inactiveColor,
             hoverColor: i == display.value
-                ? const Color(0xFFEF4444)
+                ? const Color(0xFF3B82F6)
                 : _ToolbarTheme.hoverBlueColor,
             width: isAllMonitors ? width.value : null,
             icon: isAllMonitors

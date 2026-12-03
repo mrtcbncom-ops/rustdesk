@@ -271,11 +271,11 @@ class _ConnectionPageState extends State<ConnectionPage>
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF210B0F), Color(0xFF140709)],
+                  colors: [Color(0xFF131D36), Color(0xFF0F172A)],
                 ),
                 borderRadius: BorderRadius.circular(28),
                 border: Border.all(
-                  color: const Color(0xFFDC2626).withOpacity(0.45),
+                  color: const Color(0xFF3B82F6).withOpacity(0.35),
                   width: 1.2,
                 ),
               ),

@@ -1,18 +1,16 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
-import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
-import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:flutter_hbb/desktop/pages/conference_page.dart';
-import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
-import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
+import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -23,7 +21,21 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
-import '../widgets/button.dart';
+
+// MetsimWeb (metsimpro.com) Brand Color Palette
+const borderColor = Color(0xFF0066CC);
+const _cCanvasBg = Color(0xFF0B1121);
+const _cCapsuleTop = Color(0xFF131D36);
+const _cCapsuleBottom = Color(0xFF0B1224);
+const _cPanel = Color(0xFF0F172A);
+const _cRecess = Color(0xFF080D1A);
+const _cBezel = Color(0xFF1E293B);
+const _cBezelLight = Color(0xFF2B3B56);
+const _cBrandBlue = Color(0xFF0066CC);
+const _cAccent = Color(0xFF3B82F6);
+const _cAccentLight = Color(0xFF60A5FA);
+const _cSteel = Color(0xFF94A3B8);
+const _cOnline = Color(0xFF22C55E);
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -32,14 +44,11 @@ class DesktopHomePage extends StatefulWidget {
   State<DesktopHomePage> createState() => _DesktopHomePageState();
 }
 
-const borderColor = Color(0xFF2F65BA);
-
 class _DesktopHomePageState extends State<DesktopHomePage>
-    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
-  final _leftPaneScrollController = ScrollController();
-
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver, WindowListener {
   @override
   bool get wantKeepAlive => true;
+
   var systemError = '';
   StreamSubscription? _uniLinksSubscription;
   var svcStopped = false.obs;
@@ -48,225 +57,489 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
-  bool isCardClosed = false;
+  Timer? _onlineQueryTimer;
 
-  final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
-
   final GlobalKey _childKey = GlobalKey();
 
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final isIncomingOnly = bind.isIncomingOnly();
-    return _buildBlock(
-      child: Stack(
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(-0.35, -0.35),
-                radius: 1.35,
-                colors: [
-                  Color(0xFF280B10),
-                  Color(0xFF120608),
-                  Color(0xFF070304),
-                ],
-              ),
-            ),
-            child: Column(
-              children: [
-                _buildMetDeskTopBar(context),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(34),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Color(0xFF1C0A0E), Color(0xFF110608)],
-                              ),
-                              borderRadius: BorderRadius.circular(34),
-                              border: Border.all(
-                                color: const Color(0xFFDC2626).withOpacity(0.45),
-                                width: 1.4,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFDC2626).withOpacity(0.14),
-                                  blurRadius: 24,
-                                  spreadRadius: 1,
-                                ),
-                              ],
-                            ),
-                            child: buildLeftPane(context),
-                          ),
-                        ),
-                        if (!isIncomingOnly) const SizedBox(width: 18),
-                        if (!isIncomingOnly)
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(34),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [Color(0xFF18090C), Color(0xFF0E0507)],
-                                  ),
-                                  borderRadius: BorderRadius.circular(34),
-                                  border: Border.all(
-                                    color: const Color(0xFF5C1E26),
-                                    width: 1.3,
-                                  ),
-                                ),
-                                child: buildRightPane(context),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const _MetDeskCircularSplashOverlay(),
-        ],
-      ),
-    );
+  // Console UI state
+  bool _isConferenceView = false;
+  bool _connectFileTransfer = false;
+  String _stationFilter = 'all'; // 'all' | 'favorites' | 'recent'
+  bool _copiedIdRecently = false;
+  bool _permanentPasswordSet = false;
+  bool _isWindowMinimized = false;
+
+  // Remote ID input
+  final IDTextEditingController _remoteIdController = IDTextEditingController();
+  final FocusNode _remoteIdFocus = FocusNode();
+  bool _remoteIdFocused = false;
+
+  // Conference inline state
+  late String _confRoomCode; // 6 digits
+  final TextEditingController _joinConfController = TextEditingController();
+  bool _confMicOn = true;
+  bool _confCamOn = false;
+
+  // Favorites cache
+  Set<String> _favIds = {};
+
+  String _generateConfDigits() {
+    final rng = Random.secure();
+    return (100000 + rng.nextInt(900000)).toString();
   }
 
-  Widget _buildMetDeskTopBar(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-      height: 54,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xFF240A0E), Color(0xFF3A1016), Color(0xFF1C080B)],
-        ),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: const Color(0xFFDC2626).withOpacity(0.55),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFDC2626).withOpacity(0.18),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFFDC2626).withOpacity(0.22),
-              border: Border.all(color: const Color(0xFFEF4444), width: 1.2),
-            ),
-            child: Image.asset(
-              'assets/icon.png',
-              width: 24,
-              height: 24,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.radar_rounded,
-                color: Color(0xFFEF4444),
-                size: 22,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Text(
-            'MetDesk',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.9,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xFFDC2626).withOpacity(0.24),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xFFF87171).withOpacity(0.55),
-              ),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.circle, size: 7, color: Color(0xFFEF4444)),
-                SizedBox(width: 5),
-                Text(
-                  'LIVE',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
-                    color: Color(0xFFFECACA),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Spacer(),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDC2626),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-            icon: const Icon(Icons.groups_rounded, size: 17),
-            label: Text(
-              translate('Conference'),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-            ),
-            onPressed: () {
-              ConferenceDialog.show(context, peerId: '');
-            },
-          ),
-          if (!bind.isDisableSettings()) ...[
-            const SizedBox(width: 8),
-            Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFF2A1014),
-                border: Border.all(color: const Color(0xFF5C1E26)),
-              ),
-              child: IconButton(
-                tooltip: translate('Settings'),
-                icon: const Icon(Icons.tune_rounded,
-                    color: Color(0xFFFECACA), size: 19),
-                onPressed: () {
-                  if (DesktopSettingPage.tabKeys.isNotEmpty) {
-                    DesktopSettingPage.switch2page(
-                        DesktopSettingPage.tabKeys[0]);
-                  }
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+  String _formatMtsRoom(String digits) {
+    final clean = digits.replaceAll(RegExp(r'\D'), '');
+    if (clean.length >= 6) {
+      return 'MTS-${clean.substring(0, 3)}-${clean.substring(3, 6)}';
+    }
+    return 'MTS-$clean';
+  }
+
+  Uri _buildConferenceUri(String rawCode) {
+    final digits = rawCode.replaceAll(RegExp(r'\D'), '');
+    final localId = gFFI.serverModel.serverId.text.trim();
+    final displayName = Uri.encodeComponent(
+        localId.isNotEmpty ? 'MetDesk-$localId' : 'MetDesk User');
+    final roomName = 'MetDeskRoom$digits';
+    final fragment = [
+      'config.prejoinPageEnabled=false',
+      'config.startWithVideoMuted=${_confCamOn ? "false" : "true"}',
+      'config.startWithAudioMuted=${_confMicOn ? "false" : "true"}',
+      'config.disableDeepLinking=true',
+      'interfaceConfig.APP_NAME=%22MetDesk%20Conference%22',
+      'userInfo.displayName=%22$displayName%22',
+    ].join('&');
+    return Uri.parse('https://meet.ffmuc.net/$roomName#$fragment');
+  }
+
+  Future<void> _launchConferenceRoom(String rawCode) async {
+    final digits = rawCode.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 4) {
+      showToast(translate('Enter Conference No'));
+      return;
+    }
+    final uri = _buildConferenceUri(digits);
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      showToast(translate('Failed'));
+    }
+  }
+
+  void _onPeersUpdated() {
+    if (!mounted) return;
+    _refreshFavIds();
+    setState(() {});
+  }
+
+  Future<void> _refreshFavIds() async {
+    try {
+      final favs = await bind.mainGetFav();
+      if (!mounted) return;
+      setState(() {
+        _favIds = favs.toSet();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _queryAllPeerOnlines() async {
+    final ids = <String>{};
+    for (final p in gFFI.recentPeersModel.peers) {
+      if (p.id.isNotEmpty) ids.add(p.id);
+    }
+    for (final p in gFFI.favoritePeersModel.peers) {
+      if (p.id.isNotEmpty) ids.add(p.id);
+    }
+    if (ids.isNotEmpty) {
+      try {
+        await bind.queryOnlines(ids: ids.toList());
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _toggleFavorite(Peer peer) async {
+    final favs = (await bind.mainGetFav()).toList();
+    final added = !favs.contains(peer.id);
+    if (added) {
+      favs.add(peer.id);
+    } else {
+      favs.remove(peer.id);
+    }
+    await bind.mainStoreFav(favs: favs);
+    bind.mainLoadFavPeers();
+    if (mounted) {
+      setState(() {
+        _favIds = favs.toSet();
+      });
+    }
+    showToast(added
+        ? translate('Added to Favorites')
+        : translate('Removed from Favorites'));
+  }
+
+  List<Peer> _getFilteredStations() {
+    final byId = <String, Peer>{};
+    for (final p in gFFI.favoritePeersModel.peers) {
+      if (p.id.isNotEmpty) byId[p.id] = p;
+    }
+    for (final p in gFFI.recentPeersModel.peers) {
+      if (p.id.isNotEmpty) {
+        if (byId.containsKey(p.id)) {
+          if (p.online) byId[p.id]!.online = true;
+        } else {
+          byId[p.id] = p;
+        }
+      }
+    }
+    final all = byId.values.toList();
+    // Sort favorites first, then online, then original order
+    all.sort((a, b) {
+      final aFav = _favIds.contains(a.id) ? 0 : 1;
+      final bFav = _favIds.contains(b.id) ? 0 : 1;
+      if (aFav != bFav) return aFav.compareTo(bFav);
+      final aOn = a.online ? 0 : 1;
+      final bOn = b.online ? 0 : 1;
+      return aOn.compareTo(bOn);
+    });
+    if (_stationFilter == 'favorites') {
+      return all.where((p) => _favIds.contains(p.id)).toList();
+    }
+    if (_stationFilter == 'recent') {
+      return gFFI.recentPeersModel.peers
+          .where((p) => p.id.isNotEmpty)
+          .toList();
+    }
+    return all;
+  }
+
+  void _connectToId(String rawId) {
+    final cleaned = rawId.replaceAll(RegExp(r'\s+'), '').trim();
+    if (cleaned.isEmpty) {
+      showToast(translate('Please enter remote ID'));
+      return;
+    }
+    connect(context, cleaned, isFileTransfer: _connectFileTransfer);
+  }
+
+  Future<void> _pasteRemoteId() async {
+    final data = await Clipboard.getData('text/plain');
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) return;
+    setState(() {
+      _remoteIdController.id = text.replaceAll(RegExp(r'\s+'), '');
+    });
+  }
+
+  Future<void> _refreshConnectStatus() async {
+    try {
+      final status =
+          jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
+      final statusNum = status['status_num'] as int;
+      if (statusNum == 0) {
+        stateGlobal.svcStatus.value = SvcStatus.connecting;
+      } else if (statusNum == 1) {
+        stateGlobal.svcStatus.value = SvcStatus.ready;
+      } else {
+        stateGlobal.svcStatus.value = SvcStatus.notReady;
+      }
+      try {
+        stateGlobal.videoConnCount.value = status['video_conn_count'] as int;
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  Future<void> _refreshPermanentPasswordFlag() async {
+    try {
+      final isSet =
+          (await bind.mainGetCommon(key: "permanent-password-set")) == "true";
+      if (mounted && isSet != _permanentPasswordSet) {
+        setState(() => _permanentPasswordSet = isSet);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _confRoomCode = _generateConfDigits();
+    _remoteIdFocus.addListener(() {
+      if (mounted) {
+        setState(() => _remoteIdFocused = _remoteIdFocus.hasFocus);
+      }
+    });
+
+    if (!Get.isRegistered<IDTextEditingController>()) {
+      Get.put<IDTextEditingController>(_remoteIdController);
+    }
+
+    gFFI.recentPeersModel.addListener(_onPeersUpdated);
+    gFFI.favoritePeersModel.addListener(_onPeersUpdated);
+    windowManager.addListener(this);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      bind.mainLoadRecentPeers();
+      bind.mainLoadFavPeers();
+      await _refreshFavIds();
+      await _refreshPermanentPasswordFlag();
+      final lastRemoteId = await bind.mainGetLastRemoteId();
+      if (mounted && lastRemoteId.isNotEmpty && _remoteIdController.id.isEmpty) {
+        setState(() {
+          _remoteIdController.id = lastRemoteId;
+        });
+      }
+      Future.delayed(const Duration(milliseconds: 600), _queryAllPeerOnlines);
+    });
+
+    _onlineQueryTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) _queryAllPeerOnlines();
+    });
+
+    _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
+      await gFFI.serverModel.fetchID();
+      await _refreshConnectStatus();
+      await _refreshPermanentPasswordFlag();
+      final error = await bind.mainGetError();
+      if (systemError != error && mounted) {
+        systemError = error;
+        setState(() {});
+      }
+      final v = await mainGetBoolOption(kOptionStopService);
+      if (v != svcStopped.value && mounted) {
+        svcStopped.value = v;
+        setState(() {});
+      }
+      if (watchIsCanScreenRecording) {
+        if (bind.mainIsCanScreenRecording(prompt: false)) {
+          watchIsCanScreenRecording = false;
+          if (mounted) setState(() {});
+        }
+      }
+      if (watchIsProcessTrust) {
+        if (bind.mainIsProcessTrusted(prompt: false)) {
+          watchIsProcessTrust = false;
+          if (mounted) setState(() {});
+        }
+      }
+      if (watchIsInputMonitoring) {
+        if (bind.mainIsCanInputMonitoring(prompt: false)) {
+          watchIsInputMonitoring = false;
+          if (mounted) setState(() {});
+        }
+      }
+      if (watchIsCanRecordAudio) {
+        if (isMacOS) {
+          Future.microtask(() async {
+            if ((await osxCanRecordAudio() ==
+                PermissionAuthorizeType.authorized)) {
+              watchIsCanRecordAudio = false;
+              if (mounted) setState(() {});
+            }
+          });
+        } else {
+          watchIsCanRecordAudio = false;
+          if (mounted) setState(() {});
+        }
+      }
+    });
+
+    Get.put<RxBool>(svcStopped, tag: 'stop-service');
+    rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
+    if (isMacOS && bind.mainGetLocalOption(key: 'permissions-setup-done') != 'Y') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 700), () {
+          if (!mounted) return;
+          final isOutgoingOnly = bind.isOutgoingOnly();
+          final allOk = (isOutgoingOnly ||
+                  bind.mainIsCanScreenRecording(prompt: false)) &&
+              (isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false)) &&
+              bind.mainIsCanInputMonitoring(prompt: false);
+          if (allOk) {
+            bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'Y');
+          } else {
+            _showUnifiedPermissionsDialog();
+          }
+        });
+      });
+    }
+
+    screenToMap(window_size.Screen screen) => {
+          'frame': {
+            'l': screen.frame.left,
+            't': screen.frame.top,
+            'r': screen.frame.right,
+            'b': screen.frame.bottom,
+          },
+          'visibleFrame': {
+            'l': screen.visibleFrame.left,
+            't': screen.visibleFrame.top,
+            'r': screen.visibleFrame.right,
+            'b': screen.visibleFrame.bottom,
+          },
+          'scaleFactor': screen.scaleFactor,
+        };
+
+    bool isChattyMethod(String methodName) {
+      switch (methodName) {
+        case kWindowBumpMouse:
+          return true;
+      }
+      return false;
+    }
+
+    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
+      if (!isChattyMethod(call.method)) {
+        debugPrint(
+            "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+      }
+      if (call.method == kWindowMainWindowOnTop) {
+        windowOnTop(null);
+      } else if (call.method == kWindowRefreshCurrentUser) {
+        gFFI.userModel.refreshCurrentUser();
+      } else if (call.method == kWindowGetScreenList) {
+        return jsonEncode(
+            (await window_size.getScreenList()).map(screenToMap).toList());
+      } else if (call.method == kWindowActionRebuild) {
+        reloadCurrentWindow();
+      } else if (call.method == kWindowEventShow) {
+        await rustDeskWinManager.registerActiveWindow(call.arguments["id"]);
+      } else if (call.method == kWindowEventHide) {
+        await rustDeskWinManager.unregisterActiveWindow(call.arguments['id']);
+      } else if (call.method == kWindowConnect) {
+        await connectMainDesktop(
+          call.arguments['id'],
+          isFileTransfer: call.arguments['isFileTransfer'],
+          isViewCamera: call.arguments['isViewCamera'],
+          isTerminal: call.arguments['isTerminal'],
+          isTcpTunneling: call.arguments['isTcpTunneling'],
+          isRDP: call.arguments['isRDP'],
+          password: call.arguments['password'],
+          forceRelay: call.arguments['forceRelay'],
+          connToken: call.arguments['connToken'],
+          loginMethod: call.arguments['loginMethod'] ?? '',
+        );
+      } else if (call.method == kWindowBumpMouse) {
+        return RdPlatformChannel.instance.bumpMouse(
+            dx: call.arguments['dx'], dy: call.arguments['dy']);
+      } else if (call.method == kWindowEventMoveTabToNewWindow) {
+        final args = call.arguments.split(',');
+        int? windowId;
+        try {
+          windowId = int.parse(args[0]);
+        } catch (e) {
+          debugPrint("Failed to parse window id '${call.arguments}': $e");
+        }
+        WindowType? windowType;
+        try {
+          windowType = WindowType.values.byName(args[3]);
+        } catch (e) {
+          debugPrint("Failed to parse window type '${call.arguments}': $e");
+        }
+        if (windowId != null && windowType != null) {
+          await rustDeskWinManager.moveTabToNewWindow(
+              windowId, args[1], args[2], windowType);
+        }
+      } else if (call.method == kWindowEventOpenMonitorSession) {
+        final args = jsonDecode(call.arguments);
+        final windowId = args['window_id'] as int;
+        final peerId = args['peer_id'] as String;
+        final display = args['display'] as int;
+        final displayCount = args['display_count'] as int;
+        final windowType = args['window_type'] as int;
+        final screenRect = parseParamScreenRect(args);
+        await rustDeskWinManager.openMonitorSession(
+            windowId, peerId, display, displayCount, screenRect, windowType);
+      } else if (call.method == kWindowEventRemoteWindowCoords) {
+        final windowId = int.tryParse(call.arguments);
+        if (windowId != null) {
+          return jsonEncode(
+              await rustDeskWinManager.getOtherRemoteWindowCoords(windowId));
+        }
+      }
+    });
+
+    _uniLinksSubscription = listenUniLinks();
+    if (bind.isIncomingOnly()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _updateWindowSize();
+      });
+    }
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  _updateWindowSize() {
+    RenderObject? renderObject = _childKey.currentContext?.findRenderObject();
+    if (renderObject == null) return;
+    if (renderObject is RenderBox) {
+      final size = renderObject.size;
+      if (size != imcomingOnlyHomeSize) {
+        imcomingOnlyHomeSize = size;
+        windowManager.setSize(getIncomingOnlyHomeSize());
+      }
+    }
+  }
+
+  @override
+  void onWindowEvent(String eventName) {
+    super.onWindowEvent(eventName);
+    if (eventName == 'minimize') {
+      _isWindowMinimized = true;
+    } else if (eventName == 'maximize' || eventName == 'restore') {
+      if (_isWindowMinimized && isWindows) {
+        Get.forceAppUpdate();
+      }
+      _isWindowMinimized = false;
+    }
+  }
+
+  @override
+  void onWindowEnterFullScreen() {
+    stateGlobal.resizeEdgeSize.value = 0;
+  }
+
+  @override
+  void onWindowLeaveFullScreen() {
+    stateGlobal.resizeEdgeSize.value = stateGlobal.isMaximized.isTrue
+        ? kMaximizeEdgeSize
+        : windowResizeEdgeSize;
+  }
+
+  @override
+  void onWindowClose() {
+    super.onWindowClose();
+    bind.mainOnMainWindowClose();
+  }
+
+  @override
+  void dispose() {
+    _uniLinksSubscription?.cancel();
+    _updateTimer?.cancel();
+    _onlineQueryTimer?.cancel();
+    gFFI.recentPeersModel.removeListener(_onPeersUpdated);
+    gFFI.favoritePeersModel.removeListener(_onPeersUpdated);
+    windowManager.removeListener(this);
+    _remoteIdFocus.dispose();
+    _remoteIdController.dispose();
+    _joinConfController.dispose();
+    if (Get.isRegistered<IDTextEditingController>()) {
+      Get.delete<IDTextEditingController>();
+    }
+    Get.delete<RxBool>(tag: 'stop-service');
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      shouldBeBlocked(_block, canBeBlocked);
+      bind.mainLoadRecentPeers();
+      bind.mainLoadFavPeers();
+      _refreshFavIds();
+      _refreshPermanentPasswordFlag();
+    }
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -274,555 +547,396 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         block: _block, mask: true, use: canBeBlocked, child: child);
   }
 
-  Widget buildLeftPane(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
-    final isOutgoingOnly = bind.isOutgoingOnly();
-    final children = <Widget>[
-      if (!isOutgoingOnly) buildPresetPasswordWarning(),
-      Center(
+
+    return _buildBlock(
+      child: ChangeNotifierProvider.value(
+        value: gFFI.serverModel,
         child: Container(
-          width: 178,
-          height: 178,
-          margin: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const RadialGradient(
-              colors: [
-                Color(0xFF541219),
-                Color(0xFF26090D),
-                Color(0xFF140608),
-              ],
-            ),
-            border: Border.all(
-              color: const Color(0xFFEF4444),
-              width: 2.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFDC2626).withOpacity(0.45),
-                blurRadius: 28,
-                spreadRadius: 2,
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          color: _cCanvasBg,
+          child: Stack(
             children: [
-              SizedBox(height: 62, child: loadLogo()),
-              const SizedBox(height: 8),
-              const Text(
-                'METDESK',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2.2,
-                  color: Colors.white,
+              // Subtle MetsimWeb technical grid + top cobalt radial glow
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _MetsimCircuitGridPainter(),
                 ),
               ),
-              const SizedBox(height: 2),
-              const Text(
-                'REMOTE HUB',
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.6,
-                  color: Color(0xFFFCA5A5),
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1120),
+                      child: Container(
+                        key: _childKey,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(52),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [_cCapsuleTop, _cCapsuleBottom],
+                          ),
+                          border: Border.all(
+                            color: _cAccent.withOpacity(0.24),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.75),
+                              blurRadius: 48,
+                              offset: const Offset(0, 20),
+                            ),
+                            BoxShadow(
+                              color: _cBrandBlue.withOpacity(0.12),
+                              blurRadius: 32,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(52),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 28, vertical: 20),
+                            child: Column(
+                              children: [
+                                _buildConsoleHeader(context),
+                                const SizedBox(height: 16),
+                                Expanded(
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 200),
+                                    child: _isConferenceView && !isIncomingOnly
+                                        ? _buildConferenceView(context)
+                                        : _buildRemoteAccessView(
+                                            context, isIncomingOnly),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                _buildTelemetryFooter(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         ),
       ),
-      buildTip(context),
-      if (!isOutgoingOnly) buildIDBoard(context),
-      if (!isOutgoingOnly) buildPasswordBoard(context),
-      FutureBuilder<Widget>(
-        future: Future.value(
-            Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
-        builder: (_, data) {
-          if (data.hasData) {
-            if (isIncomingOnly) {
-              if (isInHomePage()) {
-                Future.delayed(Duration(milliseconds: 300), () {
-                  _updateWindowSize();
-                });
-              }
-            }
-            return data.data!;
-          } else {
-            return const Offstage();
-          }
-        },
+    );
+  }
+
+  Widget _buildConsoleHeader(BuildContext context) {
+    final isIncomingOnly = bind.isIncomingOnly();
+    final actionPill = _buildSubtleHeaderActionPill();
+
+    return Container(
+      padding: const EdgeInsets.only(bottom: 14),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: _cBezel, width: 1)),
       ),
-    ];
-    if (isIncomingOnly) {
-      children.addAll([
-        Divider(),
-        OnlineStatusWidget(
-          onSvcStatusChanged: () {
-            if (isInHomePage()) {
-              Future.delayed(Duration(milliseconds: 300), () {
-                _updateWindowSize();
-              });
-            }
-          },
-        ).marginOnly(bottom: 6, right: 6)
-      ]);
-    }
-    final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    return ChangeNotifierProvider.value(
-      value: gFFI.serverModel,
-      child: Container(
-        width: isIncomingOnly ? 320.0 : 340.0,
-        color: Theme.of(context).colorScheme.background,
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: _leftPaneScrollController,
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: Column(
-                      key: _childKey,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
+      child: Row(
+        children: [
+          // Left: Metsim Emblem + METDESK PRO + live status
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _cRecess,
+                  border: Border.all(color: _cAccent.withOpacity(0.55), width: 1.3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _cBrandBlue.withOpacity(0.25),
+                      blurRadius: 12,
                     ),
+                  ],
+                ),
+                padding: const EdgeInsets.all(6),
+                child: Image.asset(
+                  'assets/icon.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.radar_rounded,
+                    color: _cAccent,
+                    size: 22,
                   ),
                 ),
-              ],
-            ),
-            if (isOutgoingOnly)
-              Positioned(
-                bottom: 6,
-                left: 12,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    child: Obx(
-                      () => Icon(
-                        Icons.settings,
-                        color: _editHover.value
-                            ? textColor
-                            : Colors.grey.withOpacity(0.5),
-                        size: 22,
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'MET',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.1,
+                          color: Colors.white,
+                        ),
                       ),
+                      const Text(
+                        'DESK',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.1,
+                          color: _cAccent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _cBezel,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: _cBezelLight),
+                        ),
+                        child: const Text(
+                          'PRO',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w700,
+                            color: _cAccentLight,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Obx(() {
+                    final ready = !svcStopped.value &&
+                        stateGlobal.svcStatus.value == SvcStatus.ready;
+                    final connecting = !svcStopped.value &&
+                        stateGlobal.svcStatus.value == SvcStatus.connecting;
+                    final dotColor = ready
+                        ? _cOnline
+                        : (connecting
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFFEF4444));
+                    final label = svcStopped.value
+                        ? translate('Service is not running').toUpperCase()
+                        : (ready
+                            ? translate('NETWORK READY • SERVER ACTIVE')
+                            : (connecting
+                                ? translate('CONNECTING TO SERVER...')
+                                : translate('SERVER OFFLINE')));
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6.5,
+                          height: 6.5,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: dotColor,
+                            boxShadow: [
+                              BoxShadow(
+                                color: dotColor.withOpacity(0.55),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.0,
+                            color: _cSteel,
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ],
+          ),
+
+          const Spacer(),
+
+          // Center: Segmented Mode Switch (Remote Access | Create Conference)
+          if (!isIncomingOnly)
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: _cRecess,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: _cBezel),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildModeSegmentButton(
+                    active: !_isConferenceView,
+                    icon: Icons.desktop_windows_rounded,
+                    label: translate('Remote Access'),
+                    onTap: () => setState(() => _isConferenceView = false),
+                  ),
+                  const SizedBox(width: 4),
+                  _buildModeSegmentButton(
+                    active: _isConferenceView,
+                    icon: Icons.videocam_rounded,
+                    label: translate('Create Conference'),
+                    onTap: () => setState(() => _isConferenceView = true),
+                  ),
+                ],
+              ),
+            ),
+
+          const Spacer(),
+
+          // Right: Optional compact status action pill + Settings pill
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (actionPill != null) ...[
+                actionPill,
+                const SizedBox(width: 8),
+              ],
+              if (!bind.isDisableSettings())
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () {
+                    if (DesktopSettingPage.tabKeys.isNotEmpty) {
+                      DesktopSettingPage.switch2page(
+                          DesktopSettingPage.tabKeys[0]);
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: _cPanel,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: _cBezelLight),
                     ),
-                    onTap: () => {
-                      if (DesktopSettingPage.tabKeys.isNotEmpty)
-                        {
-                          DesktopSettingPage.switch2page(
-                              DesktopSettingPage.tabKeys[0])
-                        }
-                    },
-                    onHover: (value) => _editHover.value = value,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.settings_rounded,
+                            size: 16, color: _cAccent),
+                        const SizedBox(width: 7),
+                        Text(
+                          translate('Settings'),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFE2E8F0),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              )
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModeSegmentButton({
+    required bool active,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? _cBrandBlue : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: _cBrandBlue.withOpacity(0.42),
+                    blurRadius: 14,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon,
+                size: 15, color: active ? Colors.white : _cSteel),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: active ? Colors.white : _cSteel,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  buildRightPane(BuildContext context) {
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: ConnectionPage(),
-    );
-  }
-
-  buildIDBoard(BuildContext context) {
-    return ChangeNotifierProvider.value(
-      value: gFFI.serverModel,
-      child: Consumer<ServerModel>(
-        builder: (context, model, child) {
-          RxBool copyHover = false.obs;
-          final theme = Theme.of(context);
-          final textColor = theme.textTheme.titleLarge?.color;
-          return Container(
-            margin: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-            decoration: BoxDecoration(
-              color: theme.scaffoldBackgroundColor,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: theme.dividerColor, width: 1.2),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 4,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: MyTheme.accent,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            translate("ID"),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.6,
-                              color: textColor?.withOpacity(0.65),
-                            ),
-                          ),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () {
-                              Clipboard.setData(
-                                  ClipboardData(text: model.serverId.text));
-                              showToast(translate("Copied"));
-                            },
-                            onHover: (value) => copyHover.value = value,
-                            child: Tooltip(
-                              message: translate('Copy'),
-                              child: Obx(
-                                () => Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: copyHover.value
-                                        ? theme.hoverColor
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(
-                                    Icons.copy_rounded,
-                                    size: 18,
-                                    color: copyHover.value
-                                        ? MyTheme.accent
-                                        : textColor?.withOpacity(0.75),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      GestureDetector(
-                        onDoubleTap: () {
-                          Clipboard.setData(
-                              ClipboardData(text: model.serverId.text));
-                          showToast(translate("Copied"));
-                        },
-                        child: TextFormField(
-                          controller: model.serverId,
-                          readOnly: true,
-                          decoration: const InputDecoration(
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            filled: false,
-                            isDense: true,
-                            contentPadding:
-                                EdgeInsets.symmetric(vertical: 4),
-                          ),
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.4,
-                            color: textColor,
-                          ),
-                        ).workaroundFreezeLinuxMint(),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  buildPasswordBoard(BuildContext context) {
-    return ChangeNotifierProvider.value(
-        value: gFFI.serverModel,
-        child: Consumer<ServerModel>(
-          builder: (context, model, child) {
-            return buildPasswordBoard2(context, model);
-          },
-        ));
-  }
-
-  buildPasswordBoard2(BuildContext context, ServerModel model) {
-    RxBool copyHover = false.obs;
-    RxBool refreshHover = false.obs;
-    RxBool editHover = false.obs;
-    final theme = Theme.of(context);
-    final textColor = theme.textTheme.titleLarge?.color;
-    final showOneTime = model.approveMode != 'click' &&
-        model.verificationMethod != kUsePermanentPassword;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.dividerColor, width: 1.2),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 4,
-            height: 64,
-            decoration: BoxDecoration(
-              color: MyTheme.idColor,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: AutoSizeText(
-                        translate("One-time Password"),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.4,
-                          color: textColor?.withOpacity(0.65),
-                        ),
-                        maxLines: 1,
-                      ),
-                    ),
-                    if (showOneTime)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () {
-                          Clipboard.setData(
-                              ClipboardData(text: model.serverPasswd.text));
-                          showToast(translate("Copied"));
-                        },
-                        onHover: (value) => copyHover.value = value,
-                        child: Tooltip(
-                          message: translate('Copy'),
-                          child: Obx(
-                            () => Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: copyHover.value
-                                    ? theme.hoverColor
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                Icons.copy_rounded,
-                                size: 18,
-                                color: copyHover.value
-                                    ? MyTheme.accent
-                                    : textColor?.withOpacity(0.75),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (showOneTime)
-                      AnimatedRotationWidget(
-                        onPressed: () => bind.mainUpdateTemporaryPassword(),
-                        child: Tooltip(
-                          message: translate('Refresh Password'),
-                          child: Obx(
-                            () => Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: refreshHover.value
-                                    ? theme.hoverColor
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: RotatedBox(
-                                quarterTurns: 2,
-                                child: Icon(
-                                  Icons.refresh_rounded,
-                                  color: refreshHover.value
-                                      ? MyTheme.accent
-                                      : textColor?.withOpacity(0.75),
-                                  size: 19,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        onHover: (value) => refreshHover.value = value,
-                      ),
-                    if (!bind.isDisableSettings())
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Tooltip(
-                          message: translate('Change Password'),
-                          child: Obx(
-                            () => Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: editHover.value
-                                    ? theme.hoverColor
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                Icons.edit_outlined,
-                                color: editHover.value
-                                    ? MyTheme.accent
-                                    : textColor?.withOpacity(0.75),
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        ),
-                        onTap: () => DesktopSettingPage.switch2page(
-                            SettingsTabKey.safety),
-                        onHover: (value) => editHover.value = value,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                GestureDetector(
-                  onDoubleTap: () {
-                    if (showOneTime) {
-                      Clipboard.setData(
-                          ClipboardData(text: model.serverPasswd.text));
-                      showToast(translate("Copied"));
-                    }
-                  },
-                  child: TextFormField(
-                    controller: model.serverPasswd,
-                    readOnly: true,
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 4),
-                    ),
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.2,
-                      color: showOneTime ? MyTheme.idColor : textColor,
-                    ),
-                  ).workaroundFreezeLinuxMint(),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  buildTip(BuildContext context) {
-    final isOutgoingOnly = bind.isOutgoingOnly();
-    return Padding(
-      padding:
-          const EdgeInsets.only(left: 22.0, right: 22.0, top: 14.0, bottom: 4),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!isOutgoingOnly)
-            Text(
-              translate("Your Desktop"),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-          const SizedBox(height: 6.0),
-          if (!isOutgoingOnly)
-            Text(
-              translate("desk_tip"),
-              overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (isOutgoingOnly)
-            Text(
-              translate("outgoing_only_desk_tip"),
-              overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildHelpCards(String updateUrl) {
-    if (isWindows &&
-        !bind.isDisableInstallation() &&
-        bind.mainIsInstalled() &&
-        !bind.isOutgoingOnly() &&
-        !mainGetBoolOptionSync(kOptionStopService) &&
-        !bind.mainIsInstalledDaemon(prompt: false)) {
-      return buildInstallCard("", "install_daemon_tip", "Install", () async {
-        await rustDeskWinManager.closeAllSubWindows();
-        await start_service(true);
-      });
-    }
-    if (!bind.isCustomClient() &&
-        updateUrl.isNotEmpty &&
-        !isCardClosed &&
-        bind.mainUriPrefixSync().contains('rustdesk')) {
-      final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
-      String btnText = isToUpdate ? 'Update' : 'Download';
-      GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://rustdesk.com/download');
-        await launchUrl(url);
-      };
-      if (isToUpdate) {
-        onPressed = () {
-          handleUpdate(updateUrl);
-        };
-      }
-      return buildInstallCard(
-          "Status",
-          "${translate("new-version-of-{${bind.mainGetAppNameSync()}}-tip")} (${bind.mainGetNewVersion()}).",
-          btnText,
-          onPressed,
-          closeButton: true,
-          help: isToUpdate ? 'Changelog' : null,
-          link: isToUpdate
-              ? 'https://github.com/rustdesk/rustdesk/releases/tag/${bind.mainGetNewVersion()}'
-              : null);
-    }
-    if (systemError.isNotEmpty) {
-      return buildInstallCard("", systemError, "", () {});
-    }
-
+  /// Replaces RustDesk's loud pink-orange install banner with a discreet dark pill in the header.
+  Widget? _buildSubtleHeaderActionPill() {
     if (isWindows && !bind.isDisableInstallation()) {
       if (!bind.mainIsInstalled()) {
-        return buildInstallCard(
-            "", bind.isOutgoingOnly() ? "" : "install_tip", "Install",
-            () async {
-          await rustDeskWinManager.closeAllSubWindows();
-          bind.mainGotoInstall();
-        });
-      } else if (bind.mainIsInstalledLowerVersion()) {
-        return buildInstallCard(
-            "Status", "Your installation is lower version.", "Click to upgrade",
-            () async {
-          await rustDeskWinManager.closeAllSubWindows();
-          bind.mainUpdateMe();
-        });
+        return _compactActionPill(
+          icon: Icons.download_rounded,
+          label: translate('Install'),
+          onTap: () async {
+            await rustDeskWinManager.closeAllSubWindows();
+            bind.mainGotoInstall();
+          },
+        );
+      }
+      if (bind.mainIsInstalledLowerVersion()) {
+        return _compactActionPill(
+          icon: Icons.system_update_alt_rounded,
+          label: translate('Upgrade'),
+          onTap: () async {
+            await rustDeskWinManager.closeAllSubWindows();
+            bind.mainUpdateMe();
+          },
+        );
+      }
+      if (!bind.isOutgoingOnly() &&
+          !mainGetBoolOptionSync(kOptionStopService) &&
+          !bind.mainIsInstalledDaemon(prompt: false)) {
+        return _compactActionPill(
+          icon: Icons.play_circle_outline_rounded,
+          label: translate('Start service'),
+          onTap: () async {
+            await rustDeskWinManager.closeAllSubWindows();
+            await start_service(true);
+          },
+        );
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
@@ -834,213 +948,1195 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           !isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false);
       final missingInput = !bind.mainIsCanInputMonitoring(prompt: false);
       if (!setupDone && (missingScreen || missingAcc || missingInput)) {
-        return buildInstallCard(
-          "Permissions",
-          "Grant all permissions once to stabilize connections and enable remote control.",
-          "Grant All Permissions",
-          () => _showUnifiedPermissionsDialog(),
-        );
-      } else if (!isOutgoingOnly &&
-          !svcStopped.value &&
-          bind.mainIsInstalled() &&
-          !bind.mainIsInstalledDaemon(prompt: false)) {
-        return buildInstallCard("", "install_daemon_tip", "Install", () async {
-          bind.mainIsInstalledDaemon(prompt: true);
-        });
-      }
-      //// Disable microphone configuration for macOS. We will request the permission when needed.
-      // else if ((await osxCanRecordAudio() !=
-      //     PermissionAuthorizeType.authorized)) {
-      //   return buildInstallCard("Permissions", "config_microphone", "Configure",
-      //       () async {
-      //     osxRequestAudio();
-      //     watchIsCanRecordAudio = true;
-      //   });
-      // }
-    } else if (isLinux) {
-      if (bind.isOutgoingOnly()) {
-        return Container();
-      }
-      final LinuxCards = <Widget>[];
-      final drmSupported = bind.mainIsInstalled() &&
-          bind.mainGetCommonSync(key: 'is-drm-capture-supported') == 'true';
-      if (drmSupported && mainGetBoolOptionSync(kOptionAllowDrmCapture)) {
-        // DRM capture reaches the session and the login screen: no warning.
-      } else if (drmSupported &&
-          !isOptionFixed(kOptionAllowDrmCapture) &&
-          !bind.isDisableSettings()) {
-        final currentIsWayland = bind.mainCurrentIsWayland();
-        if (currentIsWayland || bind.mainIsLoginWayland()) {
-          LinuxCards.add(buildInstallCard(
-              "Warning",
-              currentIsWayland ? "wayland-drm-tip" : "login-wayland-drm-tip",
-              "Enable", () async {
-            await mainSetBoolOption(kOptionAllowDrmCapture, true);
-            setState(() {});
-          },
-              marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-              help: 'Help',
-              link: currentIsWayland
-                  ? 'https://rustdesk.com/docs/en/client/linux/#x11-required'
-                  : 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
-        }
-      } else if (bind.mainCurrentIsWayland()) {
-        LinuxCards.add(buildInstallCard(
-            "Warning", "wayland_experiment_tip", "", () async {},
-            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-            help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#x11-required'));
-      } else if (bind.mainIsLoginWayland()) {
-        LinuxCards.add(buildInstallCard("Warning",
-            "Login screen using Wayland is not supported", "", () async {},
-            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-            help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
-      }
-      if (LinuxCards.isNotEmpty) {
-        return Column(
-          children: LinuxCards,
+        return _compactActionPill(
+          icon: Icons.verified_user_rounded,
+          label: translate('Permissions'),
+          onTap: _showUnifiedPermissionsDialog,
         );
       }
     }
-    if (bind.isIncomingOnly()) {
-      final quitButtonText =
-          bind.mainGetBuildinOption(key: kOptionQuitButtonText).trim();
-      return Align(
-        alignment: Alignment.centerRight,
-        child: OutlinedButton(
-          onPressed: () {
-            SystemNavigator.pop(); // Close the application
-            // https://github.com/flutter/flutter/issues/66631
-            if (isWindows) {
-              exit(0);
-            }
-          },
-          child: Text(quitButtonText.isEmpty ? translate('Quit') : quitButtonText),
-        ),
-      ).marginAll(14);
-    }
-    return Container();
+    return null;
   }
 
-  Widget buildInstallCard(String title, String content, String btnText,
-      GestureTapCallback onPressed,
-      {double marginTop = 20.0,
-      String? help,
-      String? link,
-      bool? closeButton,
-      String? closeOption}) {
-    if (bind.mainGetBuildinOption(key: kOptionHideHelpCards) == 'Y' &&
-        content != 'install_daemon_tip') {
-      return const SizedBox();
-    }
-    void closeCard() async {
-      if (closeOption != null) {
-        await bind.mainSetLocalOption(key: closeOption, value: 'N');
-        if (bind.mainGetLocalOption(key: closeOption) == 'N') {
-          setState(() {
-            isCardClosed = true;
-          });
-        }
-      } else {
-        setState(() {
-          isCardClosed = true;
-        });
-      }
+  Widget _compactActionPill({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: _cBrandBlue.withOpacity(0.18),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: _cAccent.withOpacity(0.5)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: _cAccentLight),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: _cAccentLight,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // VIEW 1: REMOTE ACCESS (5-col Left Cards + 7-col Right Stations Directory)
+  // =========================================================================
+  Widget _buildRemoteAccessView(BuildContext context, bool isIncomingOnly) {
+    final isOutgoingOnly = bind.isOutgoingOnly();
+
+    final leftColumn = Column(
+      children: [
+        if (!isOutgoingOnly) _buildLocalIdCard(context),
+        if (!isOutgoingOnly && !isIncomingOnly) const SizedBox(height: 16),
+        if (!isIncomingOnly) Expanded(child: _buildRemoteConnectCard(context)),
+      ],
+    );
+
+    if (isIncomingOnly) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: leftColumn,
+        ),
+      );
     }
 
-    return Stack(
+    return Row(
+      key: const ValueKey('view-remote'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          margin: EdgeInsets.fromLTRB(
-              0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
-          child: Container(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color.fromARGB(255, 226, 66, 188),
-                  Color.fromARGB(255, 244, 114, 124),
+        Expanded(flex: 5, child: leftColumn),
+        const SizedBox(width: 18),
+        Expanded(flex: 7, child: _buildStationsCard(context)),
+      ],
+    );
+  }
+
+  /// Card 1: Local Device ID (NO one-time password!)
+  Widget _buildLocalIdCard(BuildContext context) {
+    return Consumer<ServerModel>(
+      builder: (context, model, _) {
+        final rawId = model.serverId.text.trim();
+        final displayId = rawId.isEmpty ? '...' : rawId;
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: _cPanel,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: _cBezel),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    translate('Your Connection ID').toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                      color: _cSteel,
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: _cAccent.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: _cAccent.withOpacity(0.35)),
+                    ),
+                    child: Text(
+                      translate('OPEN FOR ACCESS'),
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w700,
+                        color: _cAccentLight,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
                 ],
-              )),
-              padding: EdgeInsets.all(20),
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: (title.isNotEmpty
-                          ? <Widget>[
-                              Center(
-                                  child: Text(
-                                translate(title),
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15),
-                              ).marginOnly(bottom: 6)),
-                            ]
-                          : <Widget>[]) +
-                      <Widget>[
-                        if (content.isNotEmpty)
-                          Text(
-                            translate(content),
-                            style: TextStyle(
-                                height: 1.5,
-                                color: Colors.white,
-                                fontWeight: FontWeight.normal,
-                                fontSize: 13),
-                          ).marginOnly(bottom: 20)
-                      ] +
-                      (btnText.isNotEmpty
-                          ? <Widget>[
-                              Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    FixedWidthButton(
-                                      width: 150,
-                                      padding: 8,
-                                      isOutline: true,
-                                      text: translate(btnText),
-                                      textColor: Colors.white,
-                                      borderColor: Colors.white,
-                                      textSize: 20,
-                                      radius: 10,
-                                      onTap: onPressed,
-                                    )
-                                  ])
-                            ]
-                          : <Widget>[]) +
-                      (help != null
-                          ? <Widget>[
-                              Center(
-                                  child: InkWell(
-                                      onTap: () async =>
-                                          await launchUrl(Uri.parse(link!)),
-                                      child: Text(
-                                        translate(help),
-                                        style: TextStyle(
-                                            decoration:
-                                                TextDecoration.underline,
-                                            color: Colors.white,
-                                            fontSize: 12),
-                                      )).marginOnly(top: 6)),
-                            ]
-                          : <Widget>[]))),
-        ),
-        if (closeButton != null && closeButton == true)
-          Positioned(
-            top: 18,
-            right: 0,
-            child: IconButton(
-              icon: Icon(
-                Icons.close,
-                color: Colors.white,
-                size: 20,
               ),
-              onPressed: closeCard,
+              const SizedBox(height: 14),
+              // Recessed Hardware Slot for Device ID
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: _cRecess,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: _cBezel),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            translate('DEVICE ID'),
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w600,
+                              color: _cSteel,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          GestureDetector(
+                            onDoubleTap: () => _copyLocalId(rawId),
+                            child: SelectableText(
+                              displayId,
+                              style: const TextStyle(
+                                fontSize: 25,
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.8,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => _copyLocalId(rawId),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: _copiedIdRecently ? _cBrandBlue : _cBezel,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: _copiedIdRecently
+                                ? _cAccent
+                                : _cBezelLight,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _copiedIdRecently
+                                  ? Icons.check_rounded
+                                  : Icons.copy_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _copiedIdRecently
+                                  ? translate('Copied')
+                                  : translate('Copy'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              // AnyDesk approval mode / optional permanent password quick status
+              Row(
+                children: [
+                  Icon(
+                    _permanentPasswordSet
+                        ? Icons.lock_rounded
+                        : Icons.verified_user_rounded,
+                    size: 14,
+                    color: _cAccent,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      _permanentPasswordSet
+                          ? translate('Permanent password access active')
+                          : translate('Approval-based access active'),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: _cSteel,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (!bind.isDisableSettings())
+                    Tooltip(
+                      message: translate('Set permanent password'),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => setPasswordDialog(
+                          notEmptyCallback: _refreshPermanentPasswordFlag,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _cRecess,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: _cBezel),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.key_rounded,
+                                  size: 12.5, color: _cAccentLight),
+                              const SizedBox(width: 4),
+                              Text(
+                                translate('Password'),
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _cAccentLight,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _copyLocalId(String rawId) {
+    if (rawId.isEmpty) return;
+    Clipboard.setData(ClipboardData(text: rawId));
+    showToast(translate('Copied'));
+    setState(() => _copiedIdRecently = true);
+    Future.delayed(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _copiedIdRecently = false);
+    });
+  }
+
+  /// Card 2: Connect to Remote Device
+  Widget _buildRemoteConnectCard(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: _cPanel,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: _cBezel),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                translate('Connect to Remote Device').toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.0,
+                  color: _cSteel,
+                ),
+              ),
+              const Text(
+                'TLS 1.3 TÜNEL',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w600,
+                  color: _cSteel,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Recessed Pill ID Input + Inline Paste Button
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+            decoration: BoxDecoration(
+              color: _cRecess,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: _remoteIdFocused ? _cAccent : _cBezel,
+                width: _remoteIdFocused ? 1.4 : 1.0,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _remoteIdController,
+                    focusNode: _remoteIdFocus,
+                    inputFormatters: [IDTextInputFormatter()],
+                    onSubmitted: (_) => _connectToId(_remoteIdController.id),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.5,
+                      color: Colors.white,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: '000 000 000',
+                      hintStyle: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 17,
+                        color: Color(0xFF475569),
+                        letterSpacing: 1.5,
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: _pasteRemoteId,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: _cPanel,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: _cBezel),
+                    ),
+                    child: Text(
+                      translate('Paste'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _cSteel,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+          const SizedBox(height: 14),
+          // Bottom Controls: Mode Toggle + Primary Connect Button
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: _cRecess,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: _cBezel),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _miniTogglePill(
+                      active: !_connectFileTransfer,
+                      label: translate('Full Control'),
+                      onTap: () =>
+                          setState(() => _connectFileTransfer = false),
+                    ),
+                    _miniTogglePill(
+                      active: _connectFileTransfer,
+                      label: translate('File Transfer'),
+                      onTap: () =>
+                          setState(() => _connectFileTransfer = true),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _connectToId(_remoteIdController.id),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: _cBrandBlue,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _cBrandBlue.withOpacity(0.45),
+                        blurRadius: 18,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        translate('Connect'),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.arrow_forward_rounded,
+                          size: 16, color: Colors.white),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniTogglePill({
+    required bool active,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? _cBezelLight : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: active ? Colors.white : _cSteel,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Right Column: Stations Directory (All | Favorites | Recent)
+  Widget _buildStationsCard(BuildContext context) {
+    final stations = _getFilteredStations();
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: _cPanel,
+        borderRadius: BorderRadius.circular(34),
+        border: Border.all(color: _cBezel),
+      ),
+      child: Column(
+        children: [
+          // Top Filter Pill Bar + Count
+          Container(
+            padding: const EdgeInsets.only(bottom: 14),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: _cBezel)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: _cRecess,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: _cBezel),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _stationTabBtn(
+                        id: 'all',
+                        label: translate('All'),
+                      ),
+                      _stationTabBtn(
+                        id: 'favorites',
+                        label: translate('Favorites'),
+                        starIcon: true,
+                      ),
+                      _stationTabBtn(
+                        id: 'recent',
+                        label: translate('Recent Sessions'),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '${stations.length} ${translate('STATIONS')}',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.w600,
+                    color: _cSteel,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () {
+                    bind.mainLoadRecentPeers();
+                    bind.mainLoadFavPeers();
+                    _refreshFavIds();
+                    _queryAllPeerOnlines();
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.refresh_rounded,
+                        size: 16, color: _cSteel),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Stations List
+          Expanded(
+            child: stations.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _stationFilter == 'favorites'
+                              ? Icons.star_outline_rounded
+                              : Icons.devices_other_rounded,
+                          size: 36,
+                          color: _cBezelLight,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _stationFilter == 'favorites'
+                              ? translate('empty_favorite_tip')
+                              : translate('empty_recent_tip'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: _cSteel,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: stations.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, idx) {
+                      final peer = stations[idx];
+                      return _StationRowTile(
+                        peer: peer,
+                        isFavorite: _favIds.contains(peer.id),
+                        onToggleFav: () => _toggleFavorite(peer),
+                        onConnect: () => _connectToId(peer.id),
+                      );
+                    },
+                  ),
+          ),
+
+          // Bottom hint strip
+          Container(
+            padding: const EdgeInsets.only(top: 12),
+            margin: const EdgeInsets.only(top: 10),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: _cBezel)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  translate('Pin frequently used stations with the star icon'),
+                  style: const TextStyle(fontSize: 11, color: _cSteel),
+                ),
+                Text(
+                  translate('HARDWARE ACCEL: ACTIVE'),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontFamily: 'monospace',
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stationTabBtn({
+    required String id,
+    required String label,
+    bool starIcon = false,
+  }) {
+    final active = _stationFilter == id;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => setState(() => _stationFilter = id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? _cBezelLight : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (starIcon) ...[
+              const Icon(Icons.star_rounded, size: 13.5, color: _cAccent),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: active ? Colors.white : _cSteel,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // VIEW 2: INLINE CONFERENCE VIEW (Matches HTML Mockup 7-col + 5-col)
+  // =========================================================================
+  Widget _buildConferenceView(BuildContext context) {
+    final formattedRoom = _formatMtsRoom(_confRoomCode);
+    final inviteUrl = 'https://meet.ffmuc.net/MetDeskRoom$_confRoomCode';
+
+    return Row(
+      key: const ValueKey('view-conference'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Left 7-col: Host New Conference Room
+        Expanded(
+          flex: 7,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: _cPanel,
+              borderRadius: BorderRadius.circular(34),
+              border: Border.all(color: _cBezel),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: _cRecess,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: _cBezel),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _cAccent,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            translate(
+                                'MULTI-SCREEN SHARING & TECH SUPPORT ROOM'),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w700,
+                              color: _cAccentLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      translate('Start Live Engineering & Support Session'),
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      translate(
+                          'Start low-latency screen sharing, voice and video collaboration with technicians or customers using a single room code.'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: _cSteel,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Recessed Room ID Card
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: _cRecess,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: _cBezel),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              translate('SESSION ROOM ID'),
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontFamily: 'monospace',
+                                color: _cSteel,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            SelectableText(
+                              formattedRoom,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                letterSpacing: 1.6,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          setState(
+                              () => _confRoomCode = _generateConfDigits());
+                          showToast(translate('New room code generated'));
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: _cPanel,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: _cBezel),
+                          ),
+                          child: const Icon(Icons.refresh_rounded,
+                              size: 17, color: _cSteel),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: inviteUrl));
+                          showToast(translate('Invite link copied'));
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: _cBezel,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: _cBezelLight),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.link_rounded,
+                                  size: 15, color: _cAccentLight),
+                              const SizedBox(width: 6),
+                              Text(
+                                translate('Copy Invite Link'),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Pre-check Mic/Cam + Launch Room Button
+                Row(
+                  children: [
+                    _preCheckButton(
+                      active: _confMicOn,
+                      icon: _confMicOn
+                          ? Icons.mic_rounded
+                          : Icons.mic_off_rounded,
+                      label: _confMicOn
+                          ? translate('Mic On')
+                          : translate('Mic Off'),
+                      onTap: () => setState(() => _confMicOn = !_confMicOn),
+                    ),
+                    const SizedBox(width: 8),
+                    _preCheckButton(
+                      active: _confCamOn,
+                      icon: _confCamOn
+                          ? Icons.videocam_rounded
+                          : Icons.videocam_off_rounded,
+                      label: _confCamOn
+                          ? translate('Camera On')
+                          : translate('Camera Off'),
+                      onTap: () => setState(() => _confCamOn = !_confCamOn),
+                    ),
+                    const Spacer(),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => _launchConferenceRoom(_confRoomCode),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: _cBrandBlue,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _cBrandBlue.withOpacity(0.45),
+                              blurRadius: 18,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              translate('Start Room'),
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            const Icon(Icons.arrow_forward_rounded,
+                                size: 17, color: Colors.white),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(width: 18),
+
+        // Right 5-col: Join Existing Conference
+        Expanded(
+          flex: 5,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: _cPanel,
+              borderRadius: BorderRadius.circular(34),
+              border: Border.all(color: _cBezel),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      translate('JOIN EXISTING SESSION').toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                        color: _cSteel,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      translate('Connect with Room Code'),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      translate(
+                          'Enter the MTS-XXX-XXX room code shared with you to join an active collaboration session.'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _cSteel,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _cRecess,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: _cBezel),
+                      ),
+                      child: TextField(
+                        controller: _joinConfController,
+                        onSubmitted: (_) =>
+                            _launchConferenceRoom(_joinConfController.text),
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 1.2,
+                        ),
+                        decoration: const InputDecoration(
+                          hintText: 'MTS-418-902',
+                          hintStyle: TextStyle(
+                            fontFamily: 'monospace',
+                            color: Color(0xFF475569),
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () =>
+                          _launchConferenceRoom(_joinConfController.text),
+                      child: Container(
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          color: _cBezel,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: _cBezelLight),
+                        ),
+                        child: Text(
+                          translate('Join Conference'),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _cRecess,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: _cBezel),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            translate('AUDIO CODEC'),
+                            style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10.5,
+                                color: _cSteel),
+                          ),
+                          const Text(
+                            'OPUS 48kHz',
+                            style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFE2E8F0)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            translate('SCREEN STREAM'),
+                            style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10.5,
+                                color: _cSteel),
+                          ),
+                          const Text(
+                            '60 FPS / H.265',
+                            style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: _cAccentLight),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _preCheckButton({
+    required bool active,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        decoration: BoxDecoration(
+          color: _cRecess,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? _cAccent : _cBezel),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: active ? _cAccentLight : _cSteel),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: active ? _cAccentLight : _cSteel,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTelemetryFooter() {
+    return Container(
+      padding: const EdgeInsets.only(top: 12),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: _cBezel)),
+      ),
+      child: Row(
+        children: [
+          Obx(() {
+            final ready = !svcStopped.value &&
+                stateGlobal.svcStatus.value == SvcStatus.ready;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6.5,
+                  height: 6.5,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: ready ? _cOnline : const Color(0xFFF59E0B),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                const Text(
+                  'RELAY: 91.98.206.2',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFE2E8F0),
+                  ),
+                ),
+              ],
+            );
+          }),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Text('|', style: TextStyle(color: _cBezelLight)),
+          ),
+          Text(
+            '${translate('ENCRYPTION')}: AES-256-GCM',
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 10.5,
+              color: _cSteel,
+            ),
+          ),
+          const Spacer(),
+          const Text(
+            'METDESK ENGINE v1.5.4',
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: _cAccentLight,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1070,9 +2166,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Theme.of(ctx).scaffoldBackgroundColor,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Theme.of(ctx).dividerColor),
+                  color: _cRecess,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _cBezel),
                 ),
                 child: Row(
                   children: [
@@ -1081,8 +2177,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           ? Icons.check_circle_rounded
                           : Icons.warning_amber_rounded,
                       color: granted
-                          ? const Color(0xFF3FB950)
-                          : const Color(0xFFD29922),
+                          ? _cOnline
+                          : const Color(0xFFF59E0B),
                       size: 20,
                     ),
                     const SizedBox(width: 10),
@@ -1090,7 +2186,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       child: Text(
                         translate(title),
                         style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w500),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.white),
                       ),
                     ),
                     if (!granted)
@@ -1104,9 +2202,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             }
 
             return AlertDialog(
+              backgroundColor: _cPanel,
               title: Row(
                 children: [
-                  Icon(Icons.verified_user_rounded, color: MyTheme.accent),
+                  const Icon(Icons.verified_user_rounded, color: _cAccent),
                   const SizedBox(width: 10),
                   Text(translate('Permissions')),
                 ],
@@ -1190,214 +2289,278 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       },
     );
   }
+}
+
+class _StationRowTile extends StatefulWidget {
+  final Peer peer;
+  final bool isFavorite;
+  final VoidCallback onToggleFav;
+  final VoidCallback onConnect;
+
+  const _StationRowTile({
+    required this.peer,
+    required this.isFavorite,
+    required this.onToggleFav,
+    required this.onConnect,
+  });
 
   @override
-  void initState() {
-    super.initState();
-    _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
-      await gFFI.serverModel.fetchID();
-      final error = await bind.mainGetError();
-      if (systemError != error) {
-        systemError = error;
-        setState(() {});
-      }
-      final v = await mainGetBoolOption(kOptionStopService);
-      if (v != svcStopped.value) {
-        svcStopped.value = v;
-        setState(() {});
-      }
-      if (watchIsCanScreenRecording) {
-        if (bind.mainIsCanScreenRecording(prompt: false)) {
-          watchIsCanScreenRecording = false;
-          setState(() {});
-        }
-      }
-      if (watchIsProcessTrust) {
-        if (bind.mainIsProcessTrusted(prompt: false)) {
-          watchIsProcessTrust = false;
-          setState(() {});
-        }
-      }
-      if (watchIsInputMonitoring) {
-        if (bind.mainIsCanInputMonitoring(prompt: false)) {
-          watchIsInputMonitoring = false;
-          // Do not notify for now.
-          // Monitoring may not take effect until the process is restarted.
-          // rustDeskWinManager.call(
-          //     WindowType.RemoteDesktop, kWindowDisableGrabKeyboard, '');
-          setState(() {});
-        }
-      }
-      if (watchIsCanRecordAudio) {
-        if (isMacOS) {
-          Future.microtask(() async {
-            if ((await osxCanRecordAudio() ==
-                PermissionAuthorizeType.authorized)) {
-              watchIsCanRecordAudio = false;
-              setState(() {});
-            }
-          });
-        } else {
-          watchIsCanRecordAudio = false;
-          setState(() {});
-        }
-      }
-    });
-    Get.put<RxBool>(svcStopped, tag: 'stop-service');
-    rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
-    if (isMacOS && bind.mainGetLocalOption(key: 'permissions-setup-done') != 'Y') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Future.delayed(const Duration(milliseconds: 700), () {
-          if (!mounted) return;
-          final isOutgoingOnly = bind.isOutgoingOnly();
-          final allOk = (isOutgoingOnly ||
-                  bind.mainIsCanScreenRecording(prompt: false)) &&
-              (isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false)) &&
-              bind.mainIsCanInputMonitoring(prompt: false);
-          if (allOk) {
-            bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'Y');
-          } else {
-            _showUnifiedPermissionsDialog();
-          }
-        });
-      });
+  State<_StationRowTile> createState() => _StationRowTileState();
+}
+
+class _StationRowTileState extends State<_StationRowTile> {
+  bool _hovered = false;
+
+  IconData _platformIcon(String platform) {
+    final p = platform.toLowerCase();
+    if (p.contains('mac') || p.contains('darwin') || p.contains('apple')) {
+      return Icons.laptop_mac_rounded;
     }
-
-    screenToMap(window_size.Screen screen) => {
-          'frame': {
-            'l': screen.frame.left,
-            't': screen.frame.top,
-            'r': screen.frame.right,
-            'b': screen.frame.bottom,
-          },
-          'visibleFrame': {
-            'l': screen.visibleFrame.left,
-            't': screen.visibleFrame.top,
-            'r': screen.visibleFrame.right,
-            'b': screen.visibleFrame.bottom,
-          },
-          'scaleFactor': screen.scaleFactor,
-        };
-
-    bool isChattyMethod(String methodName) {
-      switch (methodName) {
-        case kWindowBumpMouse: return true;
-      }
-
-      return false;
+    if (p.contains('win')) {
+      return Icons.desktop_windows_rounded;
     }
-
-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
-      if (!isChattyMethod(call.method)) {
-        debugPrint(
-          "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
-      }
-      if (call.method == kWindowMainWindowOnTop) {
-        windowOnTop(null);
-      } else if (call.method == kWindowRefreshCurrentUser) {
-        gFFI.userModel.refreshCurrentUser();
-      } else if (call.method == kWindowGetScreenList) {
-        return jsonEncode(
-            (await window_size.getScreenList()).map(screenToMap).toList());
-      } else if (call.method == kWindowActionRebuild) {
-        reloadCurrentWindow();
-      } else if (call.method == kWindowEventShow) {
-        await rustDeskWinManager.registerActiveWindow(call.arguments["id"]);
-      } else if (call.method == kWindowEventHide) {
-        await rustDeskWinManager.unregisterActiveWindow(call.arguments['id']);
-      } else if (call.method == kWindowConnect) {
-        await connectMainDesktop(
-          call.arguments['id'],
-          isFileTransfer: call.arguments['isFileTransfer'],
-          isViewCamera: call.arguments['isViewCamera'],
-          isTerminal: call.arguments['isTerminal'],
-          isTcpTunneling: call.arguments['isTcpTunneling'],
-          isRDP: call.arguments['isRDP'],
-          password: call.arguments['password'],
-          forceRelay: call.arguments['forceRelay'],
-          connToken: call.arguments['connToken'],
-          loginMethod: call.arguments['loginMethod'] ?? '',
-        );
-      } else if (call.method == kWindowBumpMouse) {
-        return RdPlatformChannel.instance.bumpMouse(
-          dx: call.arguments['dx'],
-          dy: call.arguments['dy']);
-      } else if (call.method == kWindowEventMoveTabToNewWindow) {
-        final args = call.arguments.split(',');
-        int? windowId;
-        try {
-          windowId = int.parse(args[0]);
-        } catch (e) {
-          debugPrint("Failed to parse window id '${call.arguments}': $e");
-        }
-        WindowType? windowType;
-        try {
-          windowType = WindowType.values.byName(args[3]);
-        } catch (e) {
-          debugPrint("Failed to parse window type '${call.arguments}': $e");
-        }
-        if (windowId != null && windowType != null) {
-          await rustDeskWinManager.moveTabToNewWindow(
-              windowId, args[1], args[2], windowType);
-        }
-      } else if (call.method == kWindowEventOpenMonitorSession) {
-        final args = jsonDecode(call.arguments);
-        final windowId = args['window_id'] as int;
-        final peerId = args['peer_id'] as String;
-        final display = args['display'] as int;
-        final displayCount = args['display_count'] as int;
-        final windowType = args['window_type'] as int;
-        final screenRect = parseParamScreenRect(args);
-        await rustDeskWinManager.openMonitorSession(
-            windowId, peerId, display, displayCount, screenRect, windowType);
-      } else if (call.method == kWindowEventRemoteWindowCoords) {
-        final windowId = int.tryParse(call.arguments);
-        if (windowId != null) {
-          return jsonEncode(
-              await rustDeskWinManager.getOtherRemoteWindowCoords(windowId));
-        }
-      }
-    });
-    _uniLinksSubscription = listenUniLinks();
-
-    if (bind.isIncomingOnly()) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _updateWindowSize();
-      });
+    if (p.contains('android') || p.contains('ios')) {
+      return Icons.phone_iphone_rounded;
     }
-    WidgetsBinding.instance.addObserver(this);
+    return Icons.computer_rounded;
   }
 
-  _updateWindowSize() {
-    RenderObject? renderObject = _childKey.currentContext?.findRenderObject();
-    if (renderObject == null) {
-      return;
+  String _platformBadge(String platform) {
+    final p = platform.toLowerCase();
+    if (p.contains('mac') || p.contains('darwin')) return 'MACOS';
+    if (p.contains('win')) return 'WIN';
+    if (p.contains('linux')) return 'LINUX';
+    if (p.contains('android')) return 'ANDROID';
+    if (p.contains('ios')) return 'IOS';
+    return 'STATION';
+  }
+
+  String _displayTitle(Peer peer) {
+    if (peer.alias.trim().isNotEmpty) return peer.alias.trim();
+    if (peer.hostname.trim().isNotEmpty && peer.username.trim().isNotEmpty) {
+      return '${peer.username.trim()}@${peer.hostname.trim()}';
     }
-    if (renderObject is RenderBox) {
-      final size = renderObject.size;
-      if (size != imcomingOnlyHomeSize) {
-        imcomingOnlyHomeSize = size;
-        windowManager.setSize(getIncomingOnlyHomeSize());
-      }
-    }
+    if (peer.hostname.trim().isNotEmpty) return peer.hostname.trim();
+    return formatID(peer.id);
   }
 
   @override
-  void dispose() {
-    _uniLinksSubscription?.cancel();
-    Get.delete<RxBool>(tag: 'stop-service');
-    _updateTimer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
+  Widget build(BuildContext context) {
+    final peer = widget.peer;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onDoubleTap: widget.onConnect,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: _hovered ? const Color(0xFF0C1529) : _cRecess,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: _hovered ? _cAccent.withOpacity(0.55) : _cBezel,
+            ),
+          ),
+          child: Row(
+            children: [
+              // Circular Platform Icon + Online LED
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _cPanel,
+                      border: Border.all(color: _cBezel),
+                    ),
+                    child: Icon(
+                      _platformIcon(peer.platform),
+                      size: 18,
+                      color: _hovered ? _cAccentLight : _cSteel,
+                    ),
+                  ),
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: peer.online
+                            ? _cOnline
+                            : const Color(0xFF475569),
+                        border: Border.all(color: _cRecess, width: 2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              // Title + OS Tag + ID
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _displayTitle(peer),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: _cPanel,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: _cBezel),
+                          ),
+                          child: Text(
+                            _platformBadge(peer.platform),
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              color: _cSteel,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Text(
+                          formatID(peer.id),
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11.5,
+                            color: Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6),
+                          child: Text('•', style: TextStyle(color: _cSteel)),
+                        ),
+                        Text(
+                          peer.online
+                              ? translate('Online')
+                              : translate('Offline'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: peer.online ? _cOnline : _cSteel,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Favorite Star Toggle
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: widget.onToggleFav,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _cPanel,
+                    border: Border.all(
+                      color: widget.isFavorite
+                          ? _cAccent.withOpacity(0.5)
+                          : _cBezel,
+                    ),
+                  ),
+                  child: Icon(
+                    widget.isFavorite
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    size: 16,
+                    color: widget.isFavorite ? _cAccent : _cSteel,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Connect Pill Button
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: widget.onConnect,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 15, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: _hovered ? _cBrandBlue : _cPanel,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _hovered ? _cAccent : _cBezelLight,
+                    ),
+                  ),
+                  child: Text(
+                    translate('Connect'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _hovered ? Colors.white : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetsimCircuitGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = const Color(0xFF1E293B).withOpacity(0.32)
+      ..strokeWidth = 1.0;
+
+    const step = 32.0;
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    // Subtle MetsimWeb top radial glow
+    final glowRect = Rect.fromLTWH(0, 0, size.width, size.height);
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0.0, -0.9),
+        radius: 0.95,
+        colors: [
+          const Color(0xFF0066CC).withOpacity(0.20),
+          Colors.transparent,
+        ],
+      ).createShader(glowRect);
+    canvas.drawRect(glowRect, glowPaint);
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed) {
-      shouldBeBlocked(_block, canBeBlocked);
-    }
-  }
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
@@ -1416,7 +2579,6 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
     DigitValidationRule(),
     UppercaseValidationRule(),
     LowercaseValidationRule(),
-    // SpecialCharacterValidationRule(),
     MinCharactersValidationRule(8),
   ];
   final maxLength = bind.mainMaxEncryptLen();
@@ -1539,7 +2701,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
             if (statusTip.isNotEmpty)
               Row(
                 children: [
-                  Icon(Icons.info, color: Colors.amber, size: 18)
+                  const Icon(Icons.info, color: Colors.amber, size: 18)
                       .marginOnly(right: 6),
                   Expanded(
                       child: Text(
@@ -1562,11 +2724,11 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
                           style: TextStyle(
                               color: checked
                                   ? const Color(0xFF0A9471)
-                                  : Color.fromARGB(255, 198, 86, 157)),
+                                  : const Color.fromARGB(255, 198, 86, 157)),
                         ),
                         backgroundColor: checked
                             ? const Color(0xFFD0F7ED)
-                            : Color.fromARGB(255, 247, 205, 232));
+                            : const Color.fromARGB(255, 247, 205, 232));
                   }).toList(),
                 ))
           ],
@@ -1575,13 +2737,13 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       actions: (() {
         final cancelButton = dialogButton(
           "Cancel",
-          icon: Icon(Icons.close_rounded),
+          icon: const Icon(Icons.close_rounded),
           onPressed: close,
           isOutline: true,
         );
         final removeButton = dialogButton(
           "Remove",
-          icon: Icon(Icons.delete_outline_rounded),
+          icon: const Icon(Icons.delete_outline_rounded),
           onPressed: () async {
             setState(() {
               errMsg0 = "";
@@ -1595,14 +2757,15 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
               });
               return;
             }
+            notEmptyCallback?.call();
             close();
           },
-          buttonStyle: ButtonStyle(
+          buttonStyle: const ButtonStyle(
               backgroundColor: MaterialStatePropertyAll(Colors.red)),
         );
         final okButton = dialogButton(
           "OK",
-          icon: Icon(Icons.done_rounded),
+          icon: const Icon(Icons.done_rounded),
           onPressed: canSubmit ? submit : null,
         );
         if (!isDesktop && !isWebDesktop && localPasswordSet) {
@@ -1636,132 +2799,4 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       onCancel: close,
     );
   });
-}
-
-/// MetDesk: CorelDRAW-inspired circular glowing crimson startup splash emblem.
-class _MetDeskCircularSplashOverlay extends StatefulWidget {
-  const _MetDeskCircularSplashOverlay();
-
-  @override
-  State<_MetDeskCircularSplashOverlay> createState() =>
-      _MetDeskCircularSplashOverlayState();
-}
-
-class _MetDeskCircularSplashOverlayState
-    extends State<_MetDeskCircularSplashOverlay>
-    with SingleTickerProviderStateMixin {
-  static bool _hasShownOnce = false;
-  late final AnimationController _ctrl;
-  bool _dismissed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _dismissed = _hasShownOnce;
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1450),
-    );
-    if (!_hasShownOnce) {
-      _hasShownOnce = true;
-      _ctrl.forward().whenComplete(() {
-        if (mounted) {
-          setState(() => _dismissed = true);
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_dismissed) return const SizedBox.shrink();
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) {
-        final t = _ctrl.value;
-        final opacity = t < 0.72 ? 1.0 : ((1.0 - t) / 0.28).clamp(0.0, 1.0);
-        final scale = 0.86 + (t < 0.3 ? (t / 0.3) * 0.14 : 0.14);
-        return IgnorePointer(
-          ignoring: t > 0.72,
-          child: Opacity(
-            opacity: opacity,
-            child: Container(
-              color: const Color(0xEA080304),
-              child: Center(
-                child: Transform.scale(
-                  scale: scale,
-                  child: Container(
-                    width: 280,
-                    height: 280,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const RadialGradient(
-                        colors: [
-                          Color(0xFF7F1D1D),
-                          Color(0xFF3B0B10),
-                          Color(0xFF140507),
-                        ],
-                      ),
-                      border: Border.all(
-                        color: const Color(0xFFEF4444),
-                        width: 3.0,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFDC2626).withOpacity(0.55),
-                          blurRadius: 48,
-                          spreadRadius: 6,
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image.asset(
-                          'assets/icon.png',
-                          width: 96,
-                          height: 96,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.radar_rounded,
-                            color: Color(0xFFEF4444),
-                            size: 84,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'MetDesk',
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2.0,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'SECURE REMOTE SUPPORT',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2.2,
-                            color: Color(0xFFFCA5A5),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }

@@ -1096,13 +1096,70 @@ _connectDialog(
       if (passwordController == null) {
         return Offstage();
       }
-      rememberPassword = false;
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          descWidget(translate('verify_rustdesk_password_tip')),
+          if (osUsernameController == null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF080D1A),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: const Color(0xFF3B82F6).withOpacity(0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Color(0xFF3B82F6),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      translate(
+                          'Please wait for the remote side to accept your session request...'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFFE2E8F0),
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                translate('Or enter permanent password'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF94A3B8),
+                ),
+              ),
+            ),
+          ] else
+            descWidget(translate('verify_rustdesk_password_tip')),
           PasswordWidget(
             controller: passwordController,
             autoFocus: osUsernameController == null,
+          ),
+          rememberWidget(
+            translate('Remember password'),
+            rememberPassword,
+            (v) {
+              if (v != null) {
+                setState(() => rememberPassword = v);
+              }
+            },
           ),
         ],
       );
@@ -1112,8 +1169,16 @@ _connectDialog(
       title: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.password_rounded, color: MyTheme.accent),
-          Text(translate('Password Required')).paddingOnly(left: 10),
+          Icon(
+            osUsernameController == null
+                ? Icons.verified_user_rounded
+                : Icons.password_rounded,
+            color: MyTheme.accent,
+          ),
+          Text(translate(osUsernameController == null
+                  ? 'Waiting for Approval'
+                  : 'Password Required'))
+              .paddingOnly(left: 10),
         ],
       ),
       content: Column(mainAxisSize: MainAxisSize.min, children: [

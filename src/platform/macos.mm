@@ -814,6 +814,8 @@ static void ShowPrivacyLogoOverlaysOnMainThread() {
                 NSWindowCollectionBehaviorFullScreenAuxiliary |
                 NSWindowCollectionBehaviorStationary];
             [win setReleasedWhenClosed:NO];
+            // Exclude privacy logo overlay from ScreenCaptureKit so remote technician sees real screen.
+            [win setSharingType:NSWindowSharingNone];
 
             NSView *content = [win contentView];
             CGFloat cx = frame.size.width / 2.0;
@@ -996,6 +998,8 @@ extern "C" void MacTriggerCtrlSpotlight() {
             NSWindowCollectionBehaviorFullScreenAuxiliary |
             NSWindowCollectionBehaviorStationary];
         [win setReleasedWhenClosed:NO];
+        // Exclude spotlight from ScreenCaptureKit so ONLY the remote screen shows it, never the controller.
+        [win setSharingType:NSWindowSharingNone];
 
         MetDeskSpotlightView *view = [[[MetDeskSpotlightView alloc]
             initWithFrame:NSMakeRect(0, 0, size, size)] autorelease];

@@ -1517,7 +1517,10 @@ class CursorPaint extends StatelessWidget {
 }
 
 /// MetDesk: draws an animated pulsing locator ring around the mouse cursor
-/// whenever the user presses Ctrl so both technician and customer can spot it.
+/// MetDesk remote session keyboard shortcut listener:
+/// - Ctrl+K toggles Privacy Mode ON/OFF
+/// - Option+1..9 (macOS) / Alt+1..9 (Windows/Linux) switches remote monitors directly
+/// Note: Ctrl mouse spotlight is rendered ONLY on the remote computer, never locally.
 class _CtrlMouseSpotlightOverlay extends StatefulWidget {
   final String id;
   final FFI ffi;
@@ -1529,18 +1532,11 @@ class _CtrlMouseSpotlightOverlay extends StatefulWidget {
       _CtrlMouseSpotlightOverlayState();
 }
 
-class _CtrlMouseSpotlightOverlayState extends State<_CtrlMouseSpotlightOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  Offset? _pointerPos;
-
+class _CtrlMouseSpotlightOverlayState
+    extends State<_CtrlMouseSpotlightOverlay> {
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
   }
 
@@ -1566,43 +1562,66 @@ class _CtrlMouseSpotlightOverlayState extends State<_CtrlMouseSpotlightOverlay>
     openMonitorInTheSameTab(displayIdx, widget.ffi, pi, updateCursorPos: false);
   }
 
-  int? _digitKeyToMonitorIndex(LogicalKeyboardKey key) {
-    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) return 0;
-    if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) return 1;
-    if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) return 2;
-    if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) return 3;
-    if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) return 4;
-    if (key == LogicalKeyboardKey.digit6 || key == LogicalKeyboardKey.numpad6) return 5;
-    if (key == LogicalKeyboardKey.digit7 || key == LogicalKeyboardKey.numpad7) return 6;
-    if (key == LogicalKeyboardKey.digit8 || key == LogicalKeyboardKey.numpad8) return 7;
-    if (key == LogicalKeyboardKey.digit9 || key == LogicalKeyboardKey.numpad9) return 8;
+  int? _physicalDigitToMonitorIndex(PhysicalKeyboardKey key) {
+    if (key == PhysicalKeyboardKey.digit1 || key == PhysicalKeyboardKey.numpad1) {
+      return 0;
+    }
+    if (key == PhysicalKeyboardKey.digit2 || key == PhysicalKeyboardKey.numpad2) {
+      return 1;
+    }
+    if (key == PhysicalKeyboardKey.digit3 || key == PhysicalKeyboardKey.numpad3) {
+      return 2;
+    }
+    if (key == PhysicalKeyboardKey.digit4 || key == PhysicalKeyboardKey.numpad4) {
+      return 3;
+    }
+    if (key == PhysicalKeyboardKey.digit5 || key == PhysicalKeyboardKey.numpad5) {
+      return 4;
+    }
+    if (key == PhysicalKeyboardKey.digit6 || key == PhysicalKeyboardKey.numpad6) {
+      return 5;
+    }
+    if (key == PhysicalKeyboardKey.digit7 || key == PhysicalKeyboardKey.numpad7) {
+      return 6;
+    }
+    if (key == PhysicalKeyboardKey.digit8 || key == PhysicalKeyboardKey.numpad8) {
+      return 7;
+    }
+    if (key == PhysicalKeyboardKey.digit9 || key == PhysicalKeyboardKey.numpad9) {
+      return 8;
+    }
     return null;
   }
 
   bool _onKeyEvent(KeyEvent event) {
     if (event is KeyDownEvent) {
-      final ctrlOnly = HardwareKeyboard.instance.isControlPressed &&
-          !HardwareKeyboard.instance.isAltPressed &&
-          !HardwareKeyboard.instance.isShiftPressed &&
-          !HardwareKeyboard.instance.isMetaPressed;
+      final isCtrl = HardwareKeyboard.instance.isControlPressed;
+      final isAlt = HardwareKeyboard.instance.isAltPressed;
+      final isShift = HardwareKeyboard.instance.isShiftPressed;
+      final isMeta = HardwareKeyboard.instance.isMetaPressed;
+
       // MetDesk: Ctrl+K toggles Privacy Mode ON/OFF
-      if (ctrlOnly && event.logicalKey == LogicalKeyboardKey.keyK) {
+      if (isCtrl &&
+          !isAlt &&
+          !isShift &&
+          !isMeta &&
+          (event.logicalKey == LogicalKeyboardKey.keyK ||
+              event.physicalKey == PhysicalKeyboardKey.keyK)) {
         _togglePrivacyModeShortcut();
         return true;
       }
-      // MetDesk: Ctrl+1..Ctrl+9 switches remote displays directly
-      if (ctrlOnly) {
-        final monitorIdx = _digitKeyToMonitorIndex(event.logicalKey);
+
+      // MetDesk: Option+1..9 (macOS) / Alt+1..9 (Windows/Linux) switches remote monitors
+      // Uses physicalKey so Option+1/2 works on Turkish Q/F and all keyboard layouts,
+      // and avoids macOS Mission Control stealing Ctrl+1/Ctrl+2.
+      final altOnly = isAlt && !isCtrl && !isShift && !isMeta;
+      final ctrlShiftOnly = isCtrl && isShift && !isAlt && !isMeta;
+      if (altOnly || ctrlShiftOnly) {
+        final monitorIdx = _physicalDigitToMonitorIndex(event.physicalKey);
         if (monitorIdx != null &&
             monitorIdx < widget.ffi.ffiModel.pi.displays.length) {
           _switchMonitorShortcut(monitorIdx);
           return true;
-        }
-      }
-      if (event.logicalKey == LogicalKeyboardKey.controlLeft ||
-          event.logicalKey == LogicalKeyboardKey.controlRight) {
-        if (_pointerPos != null && mounted) {
-          _controller.forward(from: 0.0);
         }
       }
     }
@@ -1612,73 +1631,11 @@ class _CtrlMouseSpotlightOverlayState extends State<_CtrlMouseSpotlightOverlay>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
-    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerHover: (e) => _pointerPos = e.localPosition,
-        onPointerMove: (e) => _pointerPos = e.localPosition,
-        onPointerDown: (e) => _pointerPos = e.localPosition,
-        child: IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) {
-              if (_pointerPos == null ||
-                  !_controller.isAnimating && _controller.value == 0.0 ||
-                  _controller.isCompleted) {
-                return const SizedBox.shrink();
-              }
-              return CustomPaint(
-                painter: _SpotlightRingPainter(
-                  center: _pointerPos!,
-                  progress: _controller.value,
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpotlightRingPainter extends CustomPainter {
-  final Offset center;
-  final double progress;
-
-  _SpotlightRingPainter({required this.center, required this.progress});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final opacity = (1.0 - progress).clamp(0.0, 1.0);
-    final outerRadius = 14.0 + progress * 66.0;
-    final innerRadius = 8.0 + progress * 34.0;
-
-    final outerPaint = Paint()
-      ..color = MyTheme.accent.withOpacity(opacity * 0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0;
-    canvas.drawCircle(center, outerRadius, outerPaint);
-
-    final innerPaint = Paint()
-      ..color = MyTheme.idColor.withOpacity(opacity * 0.75)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-    canvas.drawCircle(center, innerRadius, innerPaint);
-
-    final fillPaint = Paint()
-      ..color = MyTheme.accent.withOpacity(opacity * 0.16)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, innerRadius, fillPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SpotlightRingPainter oldDelegate) {
-    return oldDelegate.progress != progress || oldDelegate.center != center;
+    return const SizedBox.shrink();
   }
 }

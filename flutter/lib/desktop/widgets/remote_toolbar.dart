@@ -1231,7 +1231,7 @@ class _MonitorMenu extends StatelessWidget {
                 ? ''
                 : isAllMonitors
                     ? 'All monitors'
-                    : '#{${i + 1}} monitor',
+                    : '#{${i + 1}} monitor (${isMacOS ? "Option" : "Alt"}+${i + 1})',
             hMargin: isMulti ? null : 6,
             vMargin: isMulti ? null : 12,
             topLevel: false,

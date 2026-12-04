@@ -932,5 +932,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("ENCRYPTION", "ŞİFRELEME"),
         ("Waiting for Approval", "Onay Bekleniyor"),
         ("Or enter permanent password", "Veya sabit parolayı girin"),
+        ("Copy", "Kopyala"),
+        ("File Transfer", "Dosya Transferi"),
+        ("Recent Sessions", "Son Bağlantılar"),
+        ("Online", "Çevrimiçi"),
+        ("Offline", "Çevrimdışı"),
+        ("Light Mode", "Açık Mod"),
+        ("Dark Mode", "Koyu Mod"),
+        ("Auto-Start", "Açılışta Başlat"),
     ].iter().cloned().collect();
 }

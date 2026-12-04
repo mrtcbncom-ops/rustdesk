@@ -3104,9 +3104,14 @@ impl Connection {
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let is_logon = || crate::platform::is_prelogin();
 
-            let allow_logon_screen_password =
-                crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
-                    && is_logon();
+            // MetDesk: Always allow permanent password login at the Windows/macOS
+            // pre-login / lock screen (when the PC was just powered on before user login),
+            // just like AnyDesk unattended login screen unlock.
+            let allow_logon_screen_password = (crate::get_builtin_option(
+                keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD,
+            ) == "Y"
+                || Config::has_permanent_password())
+                && is_logon();
 
             if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()

@@ -224,7 +224,7 @@ pub extern "system" fn privacy_mode_hook_mouse(
         }
     }
 
-    let ms = l_param as PMOUSEHOOKSTRUCT;
+    let ms = l_param as PMSLLHOOKSTRUCT;
     unsafe {
         if (*ms).dwExtraInfo != enigo::ENIGO_INPUT_EXTRA_VALUE {
             return 1;

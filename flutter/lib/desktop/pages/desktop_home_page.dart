@@ -22,20 +22,93 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
-// MetsimWeb (metsimpro.com) Brand Color Palette
+// MetsimWeb (metsimpro.com) Brand Primary Color
 const borderColor = Color(0xFF0066CC);
-const _cCanvasBg = Color(0xFF0B1121);
-const _cCapsuleTop = Color(0xFF131D36);
-const _cCapsuleBottom = Color(0xFF0B1224);
-const _cPanel = Color(0xFF0F172A);
-const _cRecess = Color(0xFF080D1A);
-const _cBezel = Color(0xFF1E293B);
-const _cBezelLight = Color(0xFF2B3B56);
-const _cBrandBlue = Color(0xFF0066CC);
-const _cAccent = Color(0xFF3B82F6);
-const _cAccentLight = Color(0xFF60A5FA);
-const _cSteel = Color(0xFF94A3B8);
 const _cOnline = Color(0xFF22C55E);
+
+class _ConsolePalette {
+  final bool isDark;
+  final Color canvasBg;
+  final Color panel;
+  final Color recess;
+  final Color bezel;
+  final Color bezelLight;
+  final Color rowHover;
+  final Color brandBlue;
+  final Color accent;
+  final Color accentLight;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color steel;
+  final Color hint;
+  final Color gridLine;
+  final double gridOpacity;
+  final double topGlowOpacity;
+
+  const _ConsolePalette({
+    required this.isDark,
+    required this.canvasBg,
+    required this.panel,
+    required this.recess,
+    required this.bezel,
+    required this.bezelLight,
+    required this.rowHover,
+    required this.brandBlue,
+    required this.accent,
+    required this.accentLight,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.steel,
+    required this.hint,
+    required this.gridLine,
+    required this.gridOpacity,
+    required this.topGlowOpacity,
+  });
+
+  static const dark = _ConsolePalette(
+    isDark: true,
+    canvasBg: Color(0xFF0B1121),
+    panel: Color(0xFF0F172A),
+    recess: Color(0xFF080D1A),
+    bezel: Color(0xFF1E293B),
+    bezelLight: Color(0xFF2B3B56),
+    rowHover: Color(0xFF0C1529),
+    brandBlue: Color(0xFF0066CC),
+    accent: Color(0xFF3B82F6),
+    accentLight: Color(0xFF60A5FA),
+    textPrimary: Colors.white,
+    textSecondary: Color(0xFFE2E8F0),
+    steel: Color(0xFF94A3B8),
+    hint: Color(0xFF475569),
+    gridLine: Color(0xFF1E293B),
+    gridOpacity: 0.30,
+    topGlowOpacity: 0.20,
+  );
+
+  static const light = _ConsolePalette(
+    isDark: false,
+    canvasBg: Color(0xFFF1F5F9),
+    panel: Color(0xFFFFFFFF),
+    recess: Color(0xFFF8FAFC),
+    bezel: Color(0xFFE2E8F0),
+    bezelLight: Color(0xFFCBD5E1),
+    rowHover: Color(0xFFEFF6FF),
+    brandBlue: Color(0xFF0066CC),
+    accent: Color(0xFF0066CC),
+    accentLight: Color(0xFF2563EB),
+    textPrimary: Color(0xFF0F172A),
+    textSecondary: Color(0xFF334155),
+    steel: Color(0xFF64748B),
+    hint: Color(0xFF94A3B8),
+    gridLine: Color(0xFFCBD5E1),
+    gridOpacity: 0.42,
+    topGlowOpacity: 0.10,
+  );
+
+  static _ConsolePalette of(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+  }
+}
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -194,7 +267,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     }
     final all = byId.values.toList();
-    // Sort favorites first, then online, then original order
     all.sort((a, b) {
       final aFav = _favIds.contains(a.id) ? 0 : 1;
       final bFav = _favIds.contains(b.id) ? 0 : 1;
@@ -551,78 +623,41 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    final pal = _ConsolePalette.of(context);
 
+    // Seamless edge-to-edge frameless console (zero outer box-in-box frame)
     return _buildBlock(
       child: ChangeNotifierProvider.value(
         value: gFFI.serverModel,
         child: Container(
-          color: _cCanvasBg,
+          key: _childKey,
+          color: pal.canvasBg,
           child: Stack(
             children: [
-              // Subtle MetsimWeb technical grid + top cobalt radial glow
               Positioned.fill(
                 child: CustomPaint(
-                  painter: _MetsimCircuitGridPainter(),
+                  painter: _MetsimCircuitGridPainter(pal),
                 ),
               ),
               Positioned.fill(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
-                      child: Container(
-                        key: _childKey,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(52),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [_cCapsuleTop, _cCapsuleBottom],
-                          ),
-                          border: Border.all(
-                            color: _cAccent.withOpacity(0.24),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.75),
-                              blurRadius: 48,
-                              offset: const Offset(0, 20),
-                            ),
-                            BoxShadow(
-                              color: _cBrandBlue.withOpacity(0.12),
-                              blurRadius: 32,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(52),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 28, vertical: 20),
-                            child: Column(
-                              children: [
-                                _buildConsoleHeader(context),
-                                const SizedBox(height: 16),
-                                Expanded(
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 200),
-                                    child: _isConferenceView && !isIncomingOnly
-                                        ? _buildConferenceView(context)
-                                        : _buildRemoteAccessView(
-                                            context, isIncomingOnly),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                _buildTelemetryFooter(),
-                              ],
-                            ),
-                          ),
+                  padding: const EdgeInsets.fromLTRB(24, 6, 24, 16),
+                  child: Column(
+                    children: [
+                      _buildConsoleHeader(context, pal),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: _isConferenceView && !isIncomingOnly
+                              ? _buildConferenceView(context, pal)
+                              : _buildRemoteAccessView(
+                                  context, pal, isIncomingOnly),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                      _buildTelemetryFooter(pal),
+                    ],
                   ),
                 ),
               ),
@@ -633,14 +668,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  Widget _buildConsoleHeader(BuildContext context) {
+  Widget _buildConsoleHeader(BuildContext context, _ConsolePalette pal) {
     final isIncomingOnly = bind.isIncomingOnly();
-    final actionPill = _buildSubtleHeaderActionPill();
+    final actionPill = _buildSubtleHeaderActionPill(pal);
 
     return Container(
       padding: const EdgeInsets.only(bottom: 14),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: _cBezel, width: 1)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: pal.bezel, width: 1)),
       ),
       child: Row(
         children: [
@@ -653,11 +688,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 height: 42,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _cRecess,
-                  border: Border.all(color: _cAccent.withOpacity(0.55), width: 1.3),
+                  color: pal.recess,
+                  border:
+                      Border.all(color: pal.accent.withOpacity(0.55), width: 1.3),
                   boxShadow: [
                     BoxShadow(
-                      color: _cBrandBlue.withOpacity(0.25),
+                      color: pal.brandBlue.withOpacity(pal.isDark ? 0.25 : 0.14),
                       blurRadius: 12,
                     ),
                   ],
@@ -666,9 +702,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 child: Image.asset(
                   'assets/icon.png',
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
+                  errorBuilder: (_, __, ___) => Icon(
                     Icons.radar_rounded,
-                    color: _cAccent,
+                    color: pal.accent,
                     size: 22,
                   ),
                 ),
@@ -680,22 +716,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 children: [
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         'MET',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.1,
-                          color: Colors.white,
+                          color: pal.textPrimary,
                         ),
                       ),
-                      const Text(
+                      Text(
                         'DESK',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.1,
-                          color: _cAccent,
+                          color: pal.accent,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -703,17 +739,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: _cBezel,
+                          color: pal.bezel,
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: _cBezelLight),
+                          border: Border.all(color: pal.bezelLight),
                         ),
-                        child: const Text(
+                        child: Text(
                           'PRO',
                           style: TextStyle(
                             fontSize: 9.5,
                             fontFamily: 'monospace',
                             fontWeight: FontWeight.w700,
-                            color: _cAccentLight,
+                            color: pal.accentLight,
                             letterSpacing: 0.8,
                           ),
                         ),
@@ -758,12 +794,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         const SizedBox(width: 6),
                         Text(
                           label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9.5,
                             fontFamily: 'monospace',
                             fontWeight: FontWeight.w600,
                             letterSpacing: 1.0,
-                            color: _cSteel,
+                            color: pal.steel,
                           ),
                         ),
                       ],
@@ -781,14 +817,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: _cRecess,
+                color: pal.recess,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: _cBezel),
+                border: Border.all(color: pal.bezel),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _buildModeSegmentButton(
+                    pal: pal,
                     active: !_isConferenceView,
                     icon: Icons.desktop_windows_rounded,
                     label: translate('Remote Access'),
@@ -796,6 +833,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ),
                   const SizedBox(width: 4),
                   _buildModeSegmentButton(
+                    pal: pal,
                     active: _isConferenceView,
                     icon: Icons.videocam_rounded,
                     label: translate('Create Conference'),
@@ -807,7 +845,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
           const Spacer(),
 
-          // Right: Optional compact status action pill + Settings pill
+          // Right: Auto-start / Permissions pill + Dark/Light Mode toggle + Settings
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -815,7 +853,55 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 actionPill,
                 const SizedBox(width: 8),
               ],
-              if (!bind.isDisableSettings())
+              Tooltip(
+                message: pal.isDark
+                    ? translate('Light Mode')
+                    : translate('Dark Mode'),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () async {
+                    await MyTheme.changeDarkMode(
+                        pal.isDark ? ThemeMode.light : ThemeMode.dark);
+                    if (mounted) setState(() {});
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 11, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: pal.panel,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: pal.bezelLight),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          pal.isDark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
+                          size: 15,
+                          color: pal.isDark
+                              ? const Color(0xFFFBBF24)
+                              : pal.accent,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          pal.isDark
+                              ? translate('Light Mode')
+                              : translate('Dark Mode'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: pal.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (!bind.isDisableSettings()) ...[
+                const SizedBox(width: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(999),
                   onTap: () {
@@ -828,28 +914,29 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: _cPanel,
+                      color: pal.panel,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: _cBezelLight),
+                      border: Border.all(color: pal.bezelLight),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.settings_rounded,
-                            size: 16, color: _cAccent),
+                        Icon(Icons.settings_rounded,
+                            size: 16, color: pal.accent),
                         const SizedBox(width: 7),
                         Text(
                           translate('Settings'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFFE2E8F0),
+                            color: pal.textSecondary,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         ],
@@ -858,6 +945,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _buildModeSegmentButton({
+    required _ConsolePalette pal,
     required bool active,
     required IconData icon,
     required String label,
@@ -870,12 +958,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? _cBrandBlue : Colors.transparent,
+          color: active ? pal.brandBlue : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
           boxShadow: active
               ? [
                   BoxShadow(
-                    color: _cBrandBlue.withOpacity(0.42),
+                    color: pal.brandBlue.withOpacity(0.38),
                     blurRadius: 14,
                     offset: const Offset(0, 2),
                   ),
@@ -885,8 +973,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                size: 15, color: active ? Colors.white : _cSteel),
+            Icon(icon, size: 15, color: active ? Colors.white : pal.steel),
             const SizedBox(width: 7),
             Text(
               label,
@@ -894,7 +981,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.2,
-                color: active ? Colors.white : _cSteel,
+                color: active ? Colors.white : pal.steel,
               ),
             ),
           ],
@@ -903,13 +990,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  /// Replaces RustDesk's loud pink-orange install banner with a discreet dark pill in the header.
-  Widget? _buildSubtleHeaderActionPill() {
+  /// Discreet header pill for Windows/macOS boot service auto-start or macOS permissions.
+  Widget? _buildSubtleHeaderActionPill(_ConsolePalette pal) {
     if (isWindows && !bind.isDisableInstallation()) {
       if (!bind.mainIsInstalled()) {
         return _compactActionPill(
-          icon: Icons.download_rounded,
-          label: translate('Install'),
+          pal: pal,
+          icon: Icons.power_settings_new_rounded,
+          label: translate('Auto-Start'),
           onTap: () async {
             await rustDeskWinManager.closeAllSubWindows();
             bind.mainGotoInstall();
@@ -918,6 +1006,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
       if (bind.mainIsInstalledLowerVersion()) {
         return _compactActionPill(
+          pal: pal,
           icon: Icons.system_update_alt_rounded,
           label: translate('Upgrade'),
           onTap: () async {
@@ -930,8 +1019,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           !mainGetBoolOptionSync(kOptionStopService) &&
           !bind.mainIsInstalledDaemon(prompt: false)) {
         return _compactActionPill(
-          icon: Icons.play_circle_outline_rounded,
-          label: translate('Start service'),
+          pal: pal,
+          icon: Icons.power_settings_new_rounded,
+          label: translate('Auto-Start'),
           onTap: () async {
             await rustDeskWinManager.closeAllSubWindows();
             await start_service(true);
@@ -949,9 +1039,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final missingInput = !bind.mainIsCanInputMonitoring(prompt: false);
       if (!setupDone && (missingScreen || missingAcc || missingInput)) {
         return _compactActionPill(
+          pal: pal,
           icon: Icons.verified_user_rounded,
           label: translate('Permissions'),
           onTap: _showUnifiedPermissionsDialog,
+        );
+      }
+      if (!isOutgoingOnly &&
+          !svcStopped.value &&
+          bind.mainIsInstalled() &&
+          !bind.mainIsInstalledDaemon(prompt: false)) {
+        return _compactActionPill(
+          pal: pal,
+          icon: Icons.power_settings_new_rounded,
+          label: translate('Auto-Start'),
+          onTap: () async {
+            bind.mainIsInstalledDaemon(prompt: true);
+          },
         );
       }
     }
@@ -959,6 +1063,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _compactActionPill({
+    required _ConsolePalette pal,
     required IconData icon,
     required String label,
     required VoidCallback onTap,
@@ -969,21 +1074,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: _cBrandBlue.withOpacity(0.18),
+          color: pal.brandBlue.withOpacity(pal.isDark ? 0.18 : 0.10),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: _cAccent.withOpacity(0.5)),
+          border: Border.all(color: pal.accent.withOpacity(0.5)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: _cAccentLight),
+            Icon(icon, size: 14, color: pal.accentLight),
             const SizedBox(width: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: _cAccentLight,
+                color: pal.accentLight,
               ),
             ),
           ],
@@ -995,14 +1100,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // =========================================================================
   // VIEW 1: REMOTE ACCESS (5-col Left Cards + 7-col Right Stations Directory)
   // =========================================================================
-  Widget _buildRemoteAccessView(BuildContext context, bool isIncomingOnly) {
+  Widget _buildRemoteAccessView(
+      BuildContext context, _ConsolePalette pal, bool isIncomingOnly) {
     final isOutgoingOnly = bind.isOutgoingOnly();
 
     final leftColumn = Column(
       children: [
-        if (!isOutgoingOnly) _buildLocalIdCard(context),
+        if (!isOutgoingOnly) _buildLocalIdCard(context, pal),
         if (!isOutgoingOnly && !isIncomingOnly) const SizedBox(height: 16),
-        if (!isIncomingOnly) Expanded(child: _buildRemoteConnectCard(context)),
+        if (!isIncomingOnly)
+          Expanded(child: _buildRemoteConnectCard(context, pal)),
       ],
     );
 
@@ -1021,13 +1128,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       children: [
         Expanded(flex: 5, child: leftColumn),
         const SizedBox(width: 18),
-        Expanded(flex: 7, child: _buildStationsCard(context)),
+        Expanded(flex: 7, child: _buildStationsCard(context, pal)),
       ],
     );
   }
 
   /// Card 1: Local Device ID (NO one-time password!)
-  Widget _buildLocalIdCard(BuildContext context) {
+  Widget _buildLocalIdCard(BuildContext context, _ConsolePalette pal) {
     return Consumer<ServerModel>(
       builder: (context, model, _) {
         final rawId = model.serverId.text.trim();
@@ -1035,9 +1142,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         return Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: _cPanel,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: _cBezel),
+            color: pal.panel,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: pal.bezel),
+            boxShadow: pal.isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1048,28 +1164,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 children: [
                   Text(
                     translate('Your Connection ID').toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.0,
-                      color: _cSteel,
+                      color: pal.steel,
                     ),
                   ),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: BoxDecoration(
-                      color: _cAccent.withOpacity(0.12),
+                      color: pal.accent.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: _cAccent.withOpacity(0.35)),
+                      border: Border.all(color: pal.accent.withOpacity(0.35)),
                     ),
                     child: Text(
                       translate('OPEN FOR ACCESS'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9.5,
                         fontFamily: 'monospace',
                         fontWeight: FontWeight.w700,
-                        color: _cAccentLight,
+                        color: pal.accentLight,
                         letterSpacing: 0.6,
                       ),
                     ),
@@ -1077,14 +1193,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ],
               ),
               const SizedBox(height: 14),
-              // Recessed Hardware Slot for Device ID
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
-                  color: _cRecess,
+                  color: pal.recess,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: _cBezel),
+                  border: Border.all(color: pal.bezel),
                 ),
                 child: Row(
                   children: [
@@ -1094,11 +1209,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         children: [
                           Text(
                             translate('DEVICE ID'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 9.5,
                               fontFamily: 'monospace',
                               fontWeight: FontWeight.w600,
-                              color: _cSteel,
+                              color: pal.steel,
                               letterSpacing: 0.8,
                             ),
                           ),
@@ -1107,12 +1222,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                             onDoubleTap: () => _copyLocalId(rawId),
                             child: SelectableText(
                               displayId,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 25,
                                 fontFamily: 'monospace',
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.8,
-                                color: Colors.white,
+                                color: pal.textPrimary,
                               ),
                             ),
                           ),
@@ -1126,12 +1241,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
-                          color: _copiedIdRecently ? _cBrandBlue : _cBezel,
+                          color: _copiedIdRecently ? pal.brandBlue : pal.bezel,
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
                             color: _copiedIdRecently
-                                ? _cAccent
-                                : _cBezelLight,
+                                ? pal.accent
+                                : pal.bezelLight,
                           ),
                         ),
                         child: Row(
@@ -1142,17 +1257,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   ? Icons.check_rounded
                                   : Icons.copy_rounded,
                               size: 14,
-                              color: Colors.white,
+                              color: _copiedIdRecently
+                                  ? Colors.white
+                                  : pal.textPrimary,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               _copiedIdRecently
                                   ? translate('Copied')
                                   : translate('Copy'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.white,
+                                color: _copiedIdRecently
+                                    ? Colors.white
+                                    : pal.textPrimary,
                               ),
                             ),
                           ],
@@ -1163,7 +1282,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
               ),
               const SizedBox(height: 12),
-              // AnyDesk approval mode / optional permanent password quick status
               Row(
                 children: [
                   Icon(
@@ -1171,7 +1289,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         ? Icons.lock_rounded
                         : Icons.verified_user_rounded,
                     size: 14,
-                    color: _cAccent,
+                    color: pal.accent,
                   ),
                   const SizedBox(width: 7),
                   Expanded(
@@ -1179,9 +1297,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       _permanentPasswordSet
                           ? translate('Permanent password access active')
                           : translate('Approval-based access active'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: _cSteel,
+                        color: pal.steel,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1198,22 +1316,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           padding: const EdgeInsets.symmetric(
                               horizontal: 9, vertical: 4),
                           decoration: BoxDecoration(
-                            color: _cRecess,
+                            color: pal.recess,
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: _cBezel),
+                            border: Border.all(color: pal.bezel),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.key_rounded,
-                                  size: 12.5, color: _cAccentLight),
+                              Icon(Icons.key_rounded,
+                                  size: 12.5, color: pal.accentLight),
                               const SizedBox(width: 4),
                               Text(
                                 translate('Password'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
-                                  color: _cAccentLight,
+                                  color: pal.accentLight,
                                 ),
                               ),
                             ],
@@ -1241,13 +1359,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   /// Card 2: Connect to Remote Device
-  Widget _buildRemoteConnectCard(BuildContext context) {
+  Widget _buildRemoteConnectCard(BuildContext context, _ConsolePalette pal) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: _cPanel,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: _cBezel),
+        color: pal.panel,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: pal.bezel),
+        boxShadow: pal.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1258,33 +1385,32 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             children: [
               Text(
                 translate('Connect to Remote Device').toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.0,
-                  color: _cSteel,
+                  color: pal.steel,
                 ),
               ),
-              const Text(
+              Text(
                 'TLS 1.3 TÜNEL',
                 style: TextStyle(
                   fontSize: 9.5,
                   fontFamily: 'monospace',
                   fontWeight: FontWeight.w600,
-                  color: _cSteel,
+                  color: pal.steel,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          // Recessed Pill ID Input + Inline Paste Button
           Container(
             padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
             decoration: BoxDecoration(
-              color: _cRecess,
+              color: pal.recess,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: _remoteIdFocused ? _cAccent : _cBezel,
+                color: _remoteIdFocused ? pal.accent : pal.bezel,
                 width: _remoteIdFocused ? 1.4 : 1.0,
               ),
             ),
@@ -1296,19 +1422,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     focusNode: _remoteIdFocus,
                     inputFormatters: [IDTextInputFormatter()],
                     onSubmitted: (_) => _connectToId(_remoteIdController.id),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.5,
-                      color: Colors.white,
+                      color: pal.textPrimary,
                     ),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: '000 000 000',
                       hintStyle: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 17,
-                        color: Color(0xFF475569),
+                        color: pal.hint,
                         letterSpacing: 1.5,
                       ),
                       border: InputBorder.none,
@@ -1316,7 +1442,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       focusedBorder: InputBorder.none,
                       filled: false,
                       isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                   ),
                 ),
@@ -1327,16 +1453,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(
-                      color: _cPanel,
+                      color: pal.panel,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: _cBezel),
+                      border: Border.all(color: pal.bezel),
                     ),
                     child: Text(
                       translate('Paste'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: _cSteel,
+                        color: pal.steel,
                       ),
                     ),
                   ),
@@ -1345,27 +1471,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ),
           ),
           const SizedBox(height: 14),
-          // Bottom Controls: Mode Toggle + Primary Connect Button
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: _cRecess,
+                  color: pal.recess,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: _cBezel),
+                  border: Border.all(color: pal.bezel),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _miniTogglePill(
+                      pal: pal,
                       active: !_connectFileTransfer,
                       label: translate('Full Control'),
                       onTap: () =>
                           setState(() => _connectFileTransfer = false),
                     ),
                     _miniTogglePill(
+                      pal: pal,
                       active: _connectFileTransfer,
                       label: translate('File Transfer'),
                       onTap: () =>
@@ -1381,11 +1508,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   padding: const EdgeInsets.symmetric(
                       horizontal: 22, vertical: 11),
                   decoration: BoxDecoration(
-                    color: _cBrandBlue,
+                    color: pal.brandBlue,
                     borderRadius: BorderRadius.circular(999),
                     boxShadow: [
                       BoxShadow(
-                        color: _cBrandBlue.withOpacity(0.45),
+                        color: pal.brandBlue.withOpacity(0.42),
                         blurRadius: 18,
                         offset: const Offset(0, 4),
                       ),
@@ -1418,6 +1545,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _miniTogglePill({
+    required _ConsolePalette pal,
     required bool active,
     required String label,
     required VoidCallback onTap,
@@ -1428,7 +1556,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? _cBezelLight : Colors.transparent,
+          color: active ? pal.bezelLight : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
@@ -1436,7 +1564,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: active ? Colors.white : _cSteel,
+            color: active ? pal.textPrimary : pal.steel,
           ),
         ),
       ),
@@ -1444,46 +1572,57 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   /// Right Column: Stations Directory (All | Favorites | Recent)
-  Widget _buildStationsCard(BuildContext context) {
+  Widget _buildStationsCard(BuildContext context, _ConsolePalette pal) {
     final stations = _getFilteredStations();
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: _cPanel,
-        borderRadius: BorderRadius.circular(34),
-        border: Border.all(color: _cBezel),
+        color: pal.panel,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: pal.bezel),
+        boxShadow: pal.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         children: [
-          // Top Filter Pill Bar + Count
           Container(
             padding: const EdgeInsets.only(bottom: 14),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: _cBezel)),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: pal.bezel)),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: _cRecess,
+                    color: pal.recess,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: _cBezel),
+                    border: Border.all(color: pal.bezel),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _stationTabBtn(
+                        pal: pal,
                         id: 'all',
                         label: translate('All'),
                       ),
                       _stationTabBtn(
+                        pal: pal,
                         id: 'favorites',
                         label: translate('Favorites'),
                         starIcon: true,
                       ),
                       _stationTabBtn(
+                        pal: pal,
                         id: 'recent',
                         label: translate('Recent Sessions'),
                       ),
@@ -1493,11 +1632,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 const Spacer(),
                 Text(
                   '${stations.length} ${translate('STATIONS')}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w600,
-                    color: _cSteel,
+                    color: pal.steel,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -1509,19 +1648,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     _refreshFavIds();
                     _queryAllPeerOnlines();
                   },
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
                     child: Icon(Icons.refresh_rounded,
-                        size: 16, color: _cSteel),
+                        size: 16, color: pal.steel),
                   ),
                 ),
               ],
             ),
           ),
-
           const SizedBox(height: 12),
-
-          // Stations List
           Expanded(
             child: stations.isEmpty
                 ? Center(
@@ -1533,7 +1669,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               ? Icons.star_outline_rounded
                               : Icons.devices_other_rounded,
                           size: 36,
-                          color: _cBezelLight,
+                          color: pal.bezelLight,
                         ),
                         const SizedBox(height: 10),
                         Text(
@@ -1541,9 +1677,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               ? translate('empty_favorite_tip')
                               : translate('empty_recent_tip'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: _cSteel,
+                            color: pal.steel,
                           ),
                         ),
                       ],
@@ -1555,6 +1691,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     itemBuilder: (_, idx) {
                       final peer = stations[idx];
                       return _StationRowTile(
+                        pal: pal,
                         peer: peer,
                         isFavorite: _favIds.contains(peer.id),
                         onToggleFav: () => _toggleFavorite(peer),
@@ -1563,27 +1700,25 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     },
                   ),
           ),
-
-          // Bottom hint strip
           Container(
             padding: const EdgeInsets.only(top: 12),
             margin: const EdgeInsets.only(top: 10),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: _cBezel)),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: pal.bezel)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   translate('Pin frequently used stations with the star icon'),
-                  style: const TextStyle(fontSize: 11, color: _cSteel),
+                  style: TextStyle(fontSize: 11, color: pal.steel),
                 ),
                 Text(
                   translate('HARDWARE ACCEL: ACTIVE'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontFamily: 'monospace',
-                    color: Color(0xFF64748B),
+                    color: pal.steel.withOpacity(0.8),
                   ),
                 ),
               ],
@@ -1595,6 +1730,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _stationTabBtn({
+    required _ConsolePalette pal,
     required String id,
     required String label,
     bool starIcon = false,
@@ -1606,14 +1742,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? _cBezelLight : Colors.transparent,
+          color: active ? pal.bezelLight : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (starIcon) ...[
-              const Icon(Icons.star_rounded, size: 13.5, color: _cAccent),
+              Icon(Icons.star_rounded, size: 13.5, color: pal.accent),
               const SizedBox(width: 4),
             ],
             Text(
@@ -1621,7 +1757,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: active ? Colors.white : _cSteel,
+                color: active ? pal.textPrimary : pal.steel,
               ),
             ),
           ],
@@ -1631,9 +1767,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   // =========================================================================
-  // VIEW 2: INLINE CONFERENCE VIEW (Matches HTML Mockup 7-col + 5-col)
+  // VIEW 2: INLINE CONFERENCE VIEW
   // =========================================================================
-  Widget _buildConferenceView(BuildContext context) {
+  Widget _buildConferenceView(BuildContext context, _ConsolePalette pal) {
     final formattedRoom = _formatMtsRoom(_confRoomCode);
     final inviteUrl = 'https://meet.ffmuc.net/MetDeskRoom$_confRoomCode';
 
@@ -1641,15 +1777,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       key: const ValueKey('view-conference'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Left 7-col: Host New Conference Room
         Expanded(
           flex: 7,
           child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: _cPanel,
-              borderRadius: BorderRadius.circular(34),
-              border: Border.all(color: _cBezel),
+              color: pal.panel,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: pal.bezel),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1662,9 +1797,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       padding: const EdgeInsets.symmetric(
                           horizontal: 11, vertical: 5),
                       decoration: BoxDecoration(
-                        color: _cRecess,
+                        color: pal.recess,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: _cBezel),
+                        border: Border.all(color: pal.bezel),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1672,20 +1807,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: _cAccent,
+                              color: pal.accent,
                             ),
                           ),
                           const SizedBox(width: 7),
                           Text(
                             translate(
                                 'MULTI-SCREEN SHARING & TECH SUPPORT ROOM'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontFamily: 'monospace',
                               fontWeight: FontWeight.w700,
-                              color: _cAccentLight,
+                              color: pal.accentLight,
                             ),
                           ),
                         ],
@@ -1694,10 +1829,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     const SizedBox(height: 12),
                     Text(
                       translate('Start Live Engineering & Support Session'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: pal.textPrimary,
                         letterSpacing: -0.3,
                       ),
                     ),
@@ -1705,22 +1840,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     Text(
                       translate(
                           'Start low-latency screen sharing, voice and video collaboration with technicians or customers using a single room code.'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: _cSteel,
+                        color: pal.steel,
                         height: 1.45,
                       ),
                     ),
                   ],
                 ),
-
-                // Recessed Room ID Card
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: _cRecess,
+                    color: pal.recess,
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: _cBezel),
+                    border: Border.all(color: pal.bezel),
                   ),
                   child: Row(
                     children: [
@@ -1730,21 +1863,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           children: [
                             Text(
                               translate('SESSION ROOM ID'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 9.5,
                                 fontFamily: 'monospace',
-                                color: _cSteel,
+                                color: pal.steel,
                                 letterSpacing: 0.8,
                               ),
                             ),
                             const SizedBox(height: 3),
                             SelectableText(
                               formattedRoom,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 22,
                                 fontFamily: 'monospace',
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                                color: pal.textPrimary,
                                 letterSpacing: 1.6,
                               ),
                             ),
@@ -1761,12 +1894,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: _cPanel,
+                            color: pal.panel,
                             shape: BoxShape.circle,
-                            border: Border.all(color: _cBezel),
+                            border: Border.all(color: pal.bezel),
                           ),
-                          child: const Icon(Icons.refresh_rounded,
-                              size: 17, color: _cSteel),
+                          child: Icon(Icons.refresh_rounded,
+                              size: 17, color: pal.steel),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1780,22 +1913,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(
-                            color: _cBezel,
+                            color: pal.bezel,
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: _cBezelLight),
+                            border: Border.all(color: pal.bezelLight),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.link_rounded,
-                                  size: 15, color: _cAccentLight),
+                              Icon(Icons.link_rounded,
+                                  size: 15, color: pal.accentLight),
                               const SizedBox(width: 6),
                               Text(
                                 translate('Copy Invite Link'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: pal.textPrimary,
                                 ),
                               ),
                             ],
@@ -1805,11 +1938,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     ],
                   ),
                 ),
-
-                // Pre-check Mic/Cam + Launch Room Button
                 Row(
                   children: [
                     _preCheckButton(
+                      pal: pal,
                       active: _confMicOn,
                       icon: _confMicOn
                           ? Icons.mic_rounded
@@ -1821,6 +1953,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     ),
                     const SizedBox(width: 8),
                     _preCheckButton(
+                      pal: pal,
                       active: _confCamOn,
                       icon: _confCamOn
                           ? Icons.videocam_rounded
@@ -1838,11 +1971,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 24, vertical: 12),
                         decoration: BoxDecoration(
-                          color: _cBrandBlue,
+                          color: pal.brandBlue,
                           borderRadius: BorderRadius.circular(999),
                           boxShadow: [
                             BoxShadow(
-                              color: _cBrandBlue.withOpacity(0.45),
+                              color: pal.brandBlue.withOpacity(0.42),
                               blurRadius: 18,
                               offset: const Offset(0, 4),
                             ),
@@ -1872,18 +2005,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ),
           ),
         ),
-
         const SizedBox(width: 18),
-
-        // Right 5-col: Join Existing Conference
         Expanded(
           flex: 5,
           child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: _cPanel,
-              borderRadius: BorderRadius.circular(34),
-              border: Border.all(color: _cBezel),
+              color: pal.panel,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: pal.bezel),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1894,29 +2024,29 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   children: [
                     Text(
                       translate('JOIN EXISTING SESSION').toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.0,
-                        color: _cSteel,
+                        color: pal.steel,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       translate('Connect with Room Code'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: pal.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       translate(
                           'Enter the MTS-XXX-XXX room code shared with you to join an active collaboration session.'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: _cSteel,
+                        color: pal.steel,
                         height: 1.45,
                       ),
                     ),
@@ -1929,26 +2059,26 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 4),
                       decoration: BoxDecoration(
-                        color: _cRecess,
+                        color: pal.recess,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: _cBezel),
+                        border: Border.all(color: pal.bezel),
                       ),
                       child: TextField(
                         controller: _joinConfController,
                         onSubmitted: (_) =>
                             _launchConferenceRoom(_joinConfController.text),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: pal.textPrimary,
                           letterSpacing: 1.2,
                         ),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: 'MTS-418-902',
                           hintStyle: TextStyle(
                             fontFamily: 'monospace',
-                            color: Color(0xFF475569),
+                            color: pal.hint,
                           ),
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -1966,16 +2096,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         alignment: Alignment.center,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
-                          color: _cBezel,
+                          color: pal.bezel,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: _cBezelLight),
+                          border: Border.all(color: pal.bezelLight),
                         ),
                         child: Text(
                           translate('Join Conference'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: pal.textPrimary,
                           ),
                         ),
                       ),
@@ -1985,9 +2115,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: _cRecess,
+                    color: pal.recess,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: _cBezel),
+                    border: Border.all(color: pal.bezel),
                   ),
                   child: Column(
                     children: [
@@ -1996,18 +2126,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         children: [
                           Text(
                             translate('AUDIO CODEC'),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 10.5,
-                                color: _cSteel),
+                                color: pal.steel),
                           ),
-                          const Text(
+                          Text(
                             'OPUS 48kHz',
                             style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFFE2E8F0)),
+                                color: pal.textSecondary),
                           ),
                         ],
                       ),
@@ -2017,18 +2147,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         children: [
                           Text(
                             translate('SCREEN STREAM'),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 10.5,
-                                color: _cSteel),
+                                color: pal.steel),
                           ),
-                          const Text(
+                          Text(
                             '60 FPS / H.265',
                             style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
-                                color: _cAccentLight),
+                                color: pal.accentLight),
                           ),
                         ],
                       ),
@@ -2044,6 +2174,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _preCheckButton({
+    required _ConsolePalette pal,
     required bool active,
     required IconData icon,
     required String label,
@@ -2055,21 +2186,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
-          color: _cRecess,
+          color: pal.recess,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: active ? _cAccent : _cBezel),
+          border: Border.all(color: active ? pal.accent : pal.bezel),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: active ? _cAccentLight : _cSteel),
+            Icon(icon, size: 15, color: active ? pal.accentLight : pal.steel),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: active ? _cAccentLight : _cSteel,
+                color: active ? pal.accentLight : pal.steel,
               ),
             ),
           ],
@@ -2078,11 +2209,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  Widget _buildTelemetryFooter() {
+  Widget _buildTelemetryFooter(_ConsolePalette pal) {
     return Container(
       padding: const EdgeInsets.only(top: 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: _cBezel)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: pal.bezel)),
       ),
       child: Row(
         children: [
@@ -2101,38 +2232,38 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ),
                 ),
                 const SizedBox(width: 7),
-                const Text(
+                Text(
                   'RELAY: 91.98.206.2',
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFE2E8F0),
+                    color: pal.textSecondary,
                   ),
                 ),
               ],
             );
           }),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Text('|', style: TextStyle(color: _cBezelLight)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text('|', style: TextStyle(color: pal.bezelLight)),
           ),
           Text(
             '${translate('ENCRYPTION')}: AES-256-GCM',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 10.5,
-              color: _cSteel,
+              color: pal.steel,
             ),
           ),
           const Spacer(),
-          const Text(
-            'METDESK ENGINE v1.5.4',
+          Text(
+            'METDESK ENGINE v1.5.5',
             style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: _cAccentLight,
+              color: pal.accentLight,
             ),
           ),
         ],
@@ -2143,6 +2274,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   void _showUnifiedPermissionsDialog() {
     if (!isMacOS || !mounted) return;
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final pal = _ConsolePalette.of(context);
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -2166,9 +2298,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: _cRecess,
+                  color: pal.recess,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _cBezel),
+                  border: Border.all(color: pal.bezel),
                 ),
                 child: Row(
                   children: [
@@ -2176,19 +2308,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       granted
                           ? Icons.check_circle_rounded
                           : Icons.warning_amber_rounded,
-                      color: granted
-                          ? _cOnline
-                          : const Color(0xFFF59E0B),
+                      color: granted ? _cOnline : const Color(0xFFF59E0B),
                       size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         translate(title),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
-                            color: Colors.white),
+                            color: pal.textPrimary),
                       ),
                     ),
                     if (!granted)
@@ -2202,10 +2332,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             }
 
             return AlertDialog(
-              backgroundColor: _cPanel,
+              backgroundColor: pal.panel,
               title: Row(
                 children: [
-                  const Icon(Icons.verified_user_rounded, color: _cAccent),
+                  Icon(Icons.verified_user_rounded, color: pal.accent),
                   const SizedBox(width: 10),
                   Text(translate('Permissions')),
                 ],
@@ -2292,12 +2422,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 }
 
 class _StationRowTile extends StatefulWidget {
+  final _ConsolePalette pal;
   final Peer peer;
   final bool isFavorite;
   final VoidCallback onToggleFav;
   final VoidCallback onConnect;
 
   const _StationRowTile({
+    required this.pal,
     required this.peer,
     required this.isFavorite,
     required this.onToggleFav,
@@ -2347,6 +2479,7 @@ class _StationRowTileState extends State<_StationRowTile> {
   @override
   Widget build(BuildContext context) {
     final peer = widget.peer;
+    final pal = widget.pal;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -2356,15 +2489,14 @@ class _StationRowTileState extends State<_StationRowTile> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
-            color: _hovered ? const Color(0xFF0C1529) : _cRecess,
+            color: _hovered ? pal.rowHover : pal.recess,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: _hovered ? _cAccent.withOpacity(0.55) : _cBezel,
+              color: _hovered ? pal.accent.withOpacity(0.55) : pal.bezel,
             ),
           ),
           child: Row(
             children: [
-              // Circular Platform Icon + Online LED
               Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -2373,13 +2505,13 @@ class _StationRowTileState extends State<_StationRowTile> {
                     height: 38,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: _cPanel,
-                      border: Border.all(color: _cBezel),
+                      color: pal.panel,
+                      border: Border.all(color: pal.bezel),
                     ),
                     child: Icon(
                       _platformIcon(peer.platform),
                       size: 18,
-                      color: _hovered ? _cAccentLight : _cSteel,
+                      color: _hovered ? pal.accentLight : pal.steel,
                     ),
                   ),
                   Positioned(
@@ -2392,15 +2524,14 @@ class _StationRowTileState extends State<_StationRowTile> {
                         shape: BoxShape.circle,
                         color: peer.online
                             ? _cOnline
-                            : const Color(0xFF475569),
-                        border: Border.all(color: _cRecess, width: 2),
+                            : const Color(0xFF94A3B8),
+                        border: Border.all(color: pal.recess, width: 2),
                       ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(width: 12),
-              // Title + OS Tag + ID
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2412,10 +2543,10 @@ class _StationRowTileState extends State<_StationRowTile> {
                           child: Text(
                             _displayTitle(peer),
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: pal.textPrimary,
                             ),
                           ),
                         ),
@@ -2424,17 +2555,17 @@ class _StationRowTileState extends State<_StationRowTile> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: _cPanel,
+                            color: pal.panel,
                             borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: _cBezel),
+                            border: Border.all(color: pal.bezel),
                           ),
                           child: Text(
                             _platformBadge(peer.platform),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 9,
                               fontWeight: FontWeight.w600,
-                              color: _cSteel,
+                              color: pal.steel,
                             ),
                           ),
                         ),
@@ -2445,15 +2576,15 @@ class _StationRowTileState extends State<_StationRowTile> {
                       children: [
                         Text(
                           formatID(peer.id),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 11.5,
-                            color: Color(0xFFCBD5E1),
+                            color: pal.textSecondary,
                           ),
                         ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          child: Text('•', style: TextStyle(color: _cSteel)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text('•', style: TextStyle(color: pal.steel)),
                         ),
                         Text(
                           peer.online
@@ -2462,7 +2593,7 @@ class _StationRowTileState extends State<_StationRowTile> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: peer.online ? _cOnline : _cSteel,
+                            color: peer.online ? _cOnline : pal.steel,
                           ),
                         ),
                       ],
@@ -2471,7 +2602,6 @@ class _StationRowTileState extends State<_StationRowTile> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Favorite Star Toggle
               InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: widget.onToggleFav,
@@ -2480,11 +2610,11 @@ class _StationRowTileState extends State<_StationRowTile> {
                   height: 32,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: _cPanel,
+                    color: pal.panel,
                     border: Border.all(
                       color: widget.isFavorite
-                          ? _cAccent.withOpacity(0.5)
-                          : _cBezel,
+                          ? pal.accent.withOpacity(0.5)
+                          : pal.bezel,
                     ),
                   ),
                   child: Icon(
@@ -2492,12 +2622,11 @@ class _StationRowTileState extends State<_StationRowTile> {
                         ? Icons.star_rounded
                         : Icons.star_outline_rounded,
                     size: 16,
-                    color: widget.isFavorite ? _cAccent : _cSteel,
+                    color: widget.isFavorite ? pal.accent : pal.steel,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              // Connect Pill Button
               InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: widget.onConnect,
@@ -2506,10 +2635,10 @@ class _StationRowTileState extends State<_StationRowTile> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 15, vertical: 7),
                   decoration: BoxDecoration(
-                    color: _hovered ? _cBrandBlue : _cPanel,
+                    color: _hovered ? pal.brandBlue : pal.panel,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: _hovered ? _cAccent : _cBezelLight,
+                      color: _hovered ? pal.accent : pal.bezelLight,
                     ),
                   ),
                   child: Text(
@@ -2517,7 +2646,7 @@ class _StationRowTileState extends State<_StationRowTile> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: _hovered ? Colors.white : const Color(0xFFE2E8F0),
+                      color: _hovered ? Colors.white : pal.textSecondary,
                     ),
                   ),
                 ),
@@ -2531,10 +2660,14 @@ class _StationRowTileState extends State<_StationRowTile> {
 }
 
 class _MetsimCircuitGridPainter extends CustomPainter {
+  final _ConsolePalette pal;
+
+  const _MetsimCircuitGridPainter(this.pal);
+
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = const Color(0xFF1E293B).withOpacity(0.32)
+      ..color = pal.gridLine.withOpacity(pal.gridOpacity)
       ..strokeWidth = 1.0;
 
     const step = 32.0;
@@ -2545,14 +2678,13 @@ class _MetsimCircuitGridPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    // Subtle MetsimWeb top radial glow
     final glowRect = Rect.fromLTWH(0, 0, size.width, size.height);
     final glowPaint = Paint()
       ..shader = RadialGradient(
-        center: const Alignment(0.0, -0.9),
+        center: const Alignment(0.0, -0.95),
         radius: 0.95,
         colors: [
-          const Color(0xFF0066CC).withOpacity(0.20),
+          pal.brandBlue.withOpacity(pal.topGlowOpacity),
           Colors.transparent,
         ],
       ).createShader(glowRect);
@@ -2560,7 +2692,8 @@ class _MetsimCircuitGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _MetsimCircuitGridPainter oldDelegate) =>
+      oldDelegate.pal.isDark != pal.isDark;
 }
 
 void setPasswordDialog({VoidCallback? notEmptyCallback}) async {

@@ -2,8 +2,8 @@
 
 use std::sync::atomic::{AtomicIsize, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
-use winapi::shared::minwindef::{BOOL, DWORD, LPARAM, LRESULT, UINT, WPARAM};
-use winapi::shared::windef::{HICON, HWND, POINT, RECT};
+use winapi::shared::minwindef::{BOOL, DWORD, FALSE, LPARAM, LRESULT, TRUE, UINT, WPARAM};
+use winapi::shared::windef::{HDC, HICON, HMONITOR, HWND, POINT, RECT};
 use winapi::um::libloaderapi::{GetModuleHandleA, GetModuleHandleW, GetProcAddress};
 use winapi::um::wingdi::{
     CreatePen, CreateSolidBrush, DeleteObject, Ellipse, GetStockObject, SelectObject, SetBkMode,
@@ -13,8 +13,36 @@ use winapi::um::winuser::*;
 
 const WDA_EXCLUDEFROMCAPTURE: DWORD = 0x00000011;
 const DI_NORMAL: UINT = 0x0003;
+const WM_NCHITTEST_MSG: UINT = 0x0084;
+const HTTRANSPARENT_VAL: LRESULT = -1;
 const TIMER_TOPMOST_ID: usize = 1;
 const TIMER_SPOTLIGHT_ID: usize = 2;
+
+unsafe extern "system" fn collect_monitors_proc(
+    hmon: HMONITOR,
+    _hdc: HDC,
+    _rect: *mut RECT,
+    lparam: LPARAM,
+) -> BOOL {
+    let rects = &mut *(lparam as *mut Vec<RECT>);
+    let mut mi: MONITORINFO = std::mem::zeroed();
+    mi.cbSize = std::mem::size_of::<MONITORINFO>() as DWORD;
+    if GetMonitorInfoW(hmon, &mut mi) != FALSE {
+        rects.push(mi.rcMonitor);
+    }
+    TRUE
+}
+
+unsafe fn get_all_monitor_rects() -> Vec<RECT> {
+    let mut rects: Vec<RECT> = Vec::new();
+    EnumDisplayMonitors(
+        std::ptr::null_mut(),
+        std::ptr::null(),
+        Some(collect_monitors_proc),
+        &mut rects as *mut Vec<RECT> as LPARAM,
+    );
+    rects
+}
 
 static OVERLAY_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -154,6 +182,7 @@ unsafe extern "system" fn privacy_wnd_proc(
     l_param: LPARAM,
 ) -> LRESULT {
     match msg {
+        WM_NCHITTEST_MSG => HTTRANSPARENT_VAL,
         WM_TIMER => {
             if w_param == TIMER_TOPMOST_ID {
                 SetWindowPos(
@@ -174,60 +203,92 @@ unsafe extern "system" fn privacy_wnd_proc(
             if !hdc.is_null() {
                 let mut rect: RECT = std::mem::zeroed();
                 GetClientRect(hwnd, &mut rect);
-                // Deep obsidian-crimson background (BGR: 0x000B080F)
-                let bg_brush = CreateSolidBrush(0x000B080F);
+                // MetsimWeb Deep Space Navy background (BGR for #0B1121 = 0x0021110B)
+                let bg_brush = CreateSolidBrush(0x0021110B);
                 FillRect(hdc, &rect, bg_brush);
                 DeleteObject(bg_brush as _);
 
-                // Center on primary screen relative to virtual desktop origin
                 let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
                 let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-                let pw = GetSystemMetrics(SM_CXSCREEN);
-                let ph = GetSystemMetrics(SM_CYSCREEN);
-                let cx = -vx + pw / 2;
-                let cy = -vy + ph / 2;
-
-                // Subtle crimson circular ring behind the Metsim logo
-                let ring_pen = CreatePen(PS_SOLID as _, 4, 0x002626DC); // BGR for #DC2626
-                let old_pen = SelectObject(hdc, ring_pen as _);
-                let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH as _));
-                Ellipse(hdc, cx - 108, cy - 138, cx + 108, cy + 78);
-                SelectObject(hdc, old_brush);
-                SelectObject(hdc, old_pen);
-                DeleteObject(ring_pen as _);
-
-                let icon = load_embedded_icon(144);
-                if !icon.is_null() {
-                    DrawIconEx(
-                        hdc,
-                        cx - 72,
-                        cy - 102,
-                        icon,
-                        144,
-                        144,
-                        0,
-                        std::ptr::null_mut(),
-                        DI_NORMAL,
-                    );
-                    DestroyIcon(icon);
+                let mut monitors = get_all_monitor_rects();
+                if monitors.is_empty() {
+                    monitors.push(RECT {
+                        left: 0,
+                        top: 0,
+                        right: GetSystemMetrics(SM_CXSCREEN),
+                        bottom: GetSystemMetrics(SM_CYSCREEN),
+                    });
                 }
 
-                SetBkMode(hdc, TRANSPARENT as _);
-                SetTextColor(hdc, 0x00F5F5F7);
-                let text = wide("MetDesk — Privacy Mode Active");
-                let mut text_rect = RECT {
-                    left: cx - 320,
-                    top: cy + 96,
-                    right: cx + 320,
-                    bottom: cy + 148,
-                };
-                DrawTextW(
-                    hdc,
-                    text.as_ptr(),
-                    -1,
-                    &mut text_rect,
-                    DT_CENTER | DT_SINGLELINE | DT_TOP,
-                );
+                // Prefer 128x128 32-bit DIB icon inside res/icon.ico (guaranteed on all Windows)
+                let icon = load_embedded_icon(128);
+                // MetsimWeb Electric Blue ring (BGR for #3B82F6 = 0x00F6823B)
+                let ring_pen = CreatePen(PS_SOLID as _, 5, 0x00F6823B);
+                let inner_brush = CreateSolidBrush(0x002A170F); // #0F172A card fill
+                let title_text = wide("METDESK  —  Gizlilik Modu Aktif");
+                let sub_text = wide("Ekran geçici olarak kilitlendi • Uzak teknik destek devam ediyor");
+
+                for m in &monitors {
+                    let cx = (m.left + m.right) / 2 - vx;
+                    let cy = (m.top + m.bottom) / 2 - vy;
+
+                    let old_pen = SelectObject(hdc, ring_pen as _);
+                    let old_brush = SelectObject(hdc, inner_brush as _);
+                    Ellipse(hdc, cx - 116, cy - 156, cx + 116, cy + 76);
+                    SelectObject(hdc, old_brush);
+                    SelectObject(hdc, old_pen);
+
+                    if !icon.is_null() {
+                        DrawIconEx(
+                            hdc,
+                            cx - 76,
+                            cy - 116,
+                            icon,
+                            152,
+                            152,
+                            0,
+                            std::ptr::null_mut(),
+                            DI_NORMAL,
+                        );
+                    }
+
+                    SetBkMode(hdc, TRANSPARENT as _);
+                    SetTextColor(hdc, 0x00FCFAF8);
+                    let mut text_rect = RECT {
+                        left: cx - 360,
+                        top: cy + 96,
+                        right: cx + 360,
+                        bottom: cy + 132,
+                    };
+                    DrawTextW(
+                        hdc,
+                        title_text.as_ptr(),
+                        -1,
+                        &mut text_rect,
+                        DT_CENTER | DT_SINGLELINE | DT_TOP,
+                    );
+
+                    SetTextColor(hdc, 0x00B8A394);
+                    let mut sub_rect = RECT {
+                        left: cx - 360,
+                        top: cy + 130,
+                        right: cx + 360,
+                        bottom: cy + 164,
+                    };
+                    DrawTextW(
+                        hdc,
+                        sub_text.as_ptr(),
+                        -1,
+                        &mut sub_rect,
+                        DT_CENTER | DT_SINGLELINE | DT_TOP,
+                    );
+                }
+
+                if !icon.is_null() {
+                    DestroyIcon(icon);
+                }
+                DeleteObject(ring_pen as _);
+                DeleteObject(inner_brush as _);
             }
             EndPaint(hwnd, &ps);
             0
@@ -271,8 +332,16 @@ pub fn run_overlay_process() {
         let win_w = if vw > 0 { vw } else { GetSystemMetrics(SM_CXSCREEN) };
         let win_h = if vh > 0 { vh } else { GetSystemMetrics(SM_CYSCREEN) };
 
+        // CRITICAL: WS_EX_LAYERED | WS_EX_TRANSPARENT makes the window 100% click-through
+        // so the remote technician's mouse clicks reach apps underneath, while LWA_ALPHA=255
+        // keeps it 100% opaque to the local screen and WDA_EXCLUDEFROMCAPTURE hides it from
+        // the remote screen stream!
         let hwnd = CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            WS_EX_LAYERED
+                | WS_EX_TRANSPARENT
+                | WS_EX_TOPMOST
+                | WS_EX_TOOLWINDOW
+                | WS_EX_NOACTIVATE,
             class_name.as_ptr(),
             wide("MetDesk Privacy Mode").as_ptr(),
             WS_POPUP | WS_VISIBLE,
@@ -286,6 +355,7 @@ pub fn run_overlay_process() {
             std::ptr::null_mut(),
         );
         if !hwnd.is_null() {
+            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
             exclude_from_capture(hwnd);
             OVERLAY_HWND.store(hwnd as isize, Ordering::SeqCst);
             SetTimer(hwnd, TIMER_TOPMOST_ID, 200, None);
@@ -346,13 +416,13 @@ unsafe extern "system" fn spotlight_wnd_proc(
                 let r_inner = 10 + frame * 2;
 
                 let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH as _));
-                // Outer glowing crimson ring (BGR for #EF4444 = 0x004444EF)
-                let pen_outer = CreatePen(PS_SOLID as _, 6, 0x004444EF);
+                // Outer glowing MetsimWeb Electric Blue ring (BGR for #3B82F6 = 0x00F6823B)
+                let pen_outer = CreatePen(PS_SOLID as _, 6, 0x00F6823B);
                 let old_pen = SelectObject(hdc, pen_outer as _);
                 Ellipse(hdc, cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer);
 
-                // Inner bright coral-red ring (BGR for #FCA5A5 = 0x00A5A5FC)
-                let pen_inner = CreatePen(PS_SOLID as _, 3, 0x00A5A5FC);
+                // Inner bright sky-blue ring (BGR for #93C5FD = 0x00FDC593)
+                let pen_inner = CreatePen(PS_SOLID as _, 3, 0x00FDC593);
                 SelectObject(hdc, pen_inner as _);
                 Ellipse(hdc, cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner);
 
@@ -413,6 +483,9 @@ pub fn run_spotlight_process() {
         );
         if !hwnd.is_null() {
             SetLayeredWindowAttributes(hwnd, 0x00010101, 240, LWA_COLORKEY | LWA_ALPHA);
+            // Exclude spotlight from DXGI screen capture so ONLY the remote customer sees it,
+            // never the controller who pressed Ctrl!
+            exclude_from_capture(hwnd);
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             UpdateWindow(hwnd);
             SetTimer(hwnd, TIMER_SPOTLIGHT_ID, 28, None);

@@ -397,5 +397,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("ENCRYPTION", "ENCRYPTION"),
         ("Waiting for Approval", "Waiting for Approval"),
         ("Or enter permanent password", "Or enter permanent password"),
+        ("Copy", "Copy"),
+        ("File Transfer", "File Transfer"),
+        ("Recent Sessions", "Recent Sessions"),
+        ("Online", "Online"),
+        ("Offline", "Offline"),
+        ("Light Mode", "Light Mode"),
+        ("Dark Mode", "Dark Mode"),
+        ("Auto-Start", "Auto-Start"),
     ].iter().cloned().collect();
 }

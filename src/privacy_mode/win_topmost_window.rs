@@ -97,29 +97,12 @@ impl PrivacyMode for PrivacyModeImpl {
             return Ok(true);
         }
 
-        let exe_file = std::env::current_exe()?;
-        if let Some(cur_dir) = exe_file.parent() {
-            if !cur_dir.join("WindowInjection.dll").exists() {
-                return Ok(false);
-            }
-        } else {
-            bail!(
-                "Invalid exe parent for {}",
-                exe_file.to_string_lossy().as_ref()
-            );
-        }
-
-        let should_start_broker = self.handlers.is_default();
-        if should_start_broker {
-            log::info!("turn_on_privacy, broker not running, try start");
-            self.start()?;
-            std::thread::sleep(std::time::Duration::from_millis(1_000));
-        }
-
-        if let Err(e) = self.show_privacy_windows(conn_id, true) {
-            self.stop();
-            return Err(e);
-        }
+        // MetDesk: Use our Session-1 WDA_EXCLUDEFROMCAPTURE + WS_EX_TRANSPARENT
+        // Metsim logo overlay directly (with Session-1 keyboard/mouse input lock)
+        // instead of injecting a competing black ZBID_UIACCESS window on top of our logo.
+        super::win_logo_overlay::show();
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        self.conn_id = conn_id;
         Ok(true)
     }
 
@@ -130,34 +113,27 @@ impl PrivacyMode for PrivacyModeImpl {
     ) -> ResultType<()> {
         self.check_off_conn_id(conn_id)?;
         super::win_logo_overlay::hide();
-        super::win_input::unhook()?;
-        let hwnds = find_privacy_hwnds()?;
-        let hide_result = set_privacy_windows_visible(&hwnds, false);
-        if hide_result.is_err() {
-            self.stop();
+        allow_err!(super::win_input::unhook());
+        if let Ok(hwnds) = find_privacy_hwnds() {
+            if !hwnds.is_empty() {
+                allow_err!(set_privacy_windows_visible(&hwnds, false));
+            }
         }
 
-        // Continue local state cleanup even after stop(); the broker has
-        // been torn down, so keeping conn_id/hwnd would leave stale state.
         if self.conn_id != INVALID_PRIVACY_MODE_CONN_ID {
-            // Only publish the off state after the hide message was posted.
-            // Otherwise the peer may receive a success-like state and then a
-            // failed turn-off response for the same request.
-            if hide_result.is_ok() {
-                if let Some(state) = state {
-                    allow_err!(super::set_privacy_mode_state(
-                        conn_id,
-                        state,
-                        PRIVACY_MODE_IMPL.to_string(),
-                        1_000
-                    ));
-                }
+            if let Some(state) = state {
+                allow_err!(super::set_privacy_mode_state(
+                    conn_id,
+                    state,
+                    PRIVACY_MODE_IMPL.to_string(),
+                    1_000
+                ));
             }
             self.conn_id = INVALID_PRIVACY_MODE_CONN_ID.to_owned();
             self.hwnd = 0;
         }
 
-        hide_result.map(|_| ())
+        Ok(())
     }
 
     #[inline]

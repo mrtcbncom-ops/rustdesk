@@ -248,7 +248,7 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
 class MyTheme {
   MyTheme._();
 
-  static const Color grayBg = Color(0xFFEFEFF2);
+  static const Color grayBg = Color(0xFFF1F5F9);
   static const Color accent = Color(0xFF0066CC);
   static const Color accent50 = Color(0x770066CC);
   static const Color accent80 = Color(0xCC0066CC);

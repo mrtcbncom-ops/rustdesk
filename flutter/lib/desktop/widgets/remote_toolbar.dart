@@ -21,6 +21,7 @@ import '../../common.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
+import '../../utils/metdesk_policy.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
 import '../pages/conference_page.dart';
@@ -853,9 +854,25 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     }
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
-      toolbarItems.add(_PrivacyQuickMenu(id: widget.id, ffi: widget.ffi));
-      toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
-      toolbarItems.add(_ConferenceMenu(id: widget.id, ffi: widget.ffi));
+      MetDeskPolicyService.instance.ensureStarted();
+      toolbarItems.add(Obx(() {
+        if (!MetDeskPolicyService.instance.isCurrentDeviceAdmin) {
+          return const SizedBox.shrink();
+        }
+        return _PrivacyQuickMenu(id: widget.id, ffi: widget.ffi);
+      }));
+      toolbarItems.add(Obx(() {
+        if (!MetDeskPolicyService.instance.isCurrentDeviceAdmin) {
+          return const SizedBox.shrink();
+        }
+        return _VoiceCallMenu(id: widget.id, ffi: widget.ffi);
+      }));
+      toolbarItems.add(Obx(() {
+        if (!MetDeskPolicyService.instance.isCurrentDeviceAdmin) {
+          return const SizedBox.shrink();
+        }
+        return _ConferenceMenu(id: widget.id, ffi: widget.ffi);
+      }));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
@@ -1845,9 +1862,10 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         Divider(),
         toggles(),
       ];
-      // privacy mode
+      // privacy mode (MetDesk: Admin-authorized devices only)
       final privacyModeState = PrivacyModeState.find(id);
-      if (ffi.connType == ConnType.defaultConn &&
+      if (MetDeskPolicyService.instance.isCurrentDeviceAdmin &&
+          ffi.connType == ConnType.defaultConn &&
           (pi.features.privacyMode || privacyModeState.isNotEmpty) &&
           (ffiModel.keyboard || privacyModeState.isNotEmpty)) {
         final privacyModeList =
@@ -2911,7 +2929,11 @@ class _ChatMenuState extends State<_ChatMenu> {
           ffi: widget.ffi,
           color: _ToolbarTheme.blueColor,
           hoverColor: _ToolbarTheme.hoverBlueColor,
-          menuChildrenGetter: (_) => [textChat(), voiceCall()]);
+          menuChildrenGetter: (_) => [
+                textChat(),
+                if (MetDeskPolicyService.instance.isCurrentDeviceAdmin)
+                  voiceCall(),
+              ]);
     }
   }
 

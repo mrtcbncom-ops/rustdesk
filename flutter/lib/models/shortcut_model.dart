@@ -14,6 +14,7 @@ import '../common/widgets/toolbar.dart'
 import '../consts.dart';
 import '../desktop/widgets/remote_toolbar.dart' show ToolbarState;
 import 'chat_model.dart' show ChatModel, MessageKey, VoiceCallStatus;
+import '../utils/metdesk_policy.dart';
 import '../desktop/widgets/tabbar_widget.dart' show DesktopTabController;
 import '../models/model.dart';
 import '../models/platform_model.dart';
@@ -463,6 +464,7 @@ void registerSessionShortcutActions(
   // sessionCloseVoiceCall; iOS has no audio capture implementation.
   if (!isWeb && !isIOS) {
     ffi.shortcutModel.register(kShortcutActionToggleVoiceCall, () {
+      if (!MetDeskPolicyService.instance.isCurrentDeviceAdmin) return;
       final status = ffi.chatModel.voiceCallStatus.value;
       if (status == VoiceCallStatus.connected ||
           status == VoiceCallStatus.waitingForResponse) {

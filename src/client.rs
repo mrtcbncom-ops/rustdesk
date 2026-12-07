@@ -4762,9 +4762,10 @@ pub async fn handle_hash(
         return true;
     }
 
+    let is_master_self = crate::metdesk_policy::is_master_id(&Config::get_id());
     let password = if password.is_empty() {
-        // login without password, the remote side can click accept
-        if !request_approval {
+        // login without password, the remote side can click accept (or auto-accept for Master IDs)
+        if !request_approval && !is_master_self {
             interface.msgbox("input-password", "Password Required", "", "");
         }
         Vec::new()

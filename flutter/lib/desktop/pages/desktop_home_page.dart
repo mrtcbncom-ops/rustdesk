@@ -14,6 +14,7 @@ import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/utils/metdesk_policy.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:get/get.dart';
@@ -138,15 +139,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // Console UI state
   bool _isConferenceView = false;
   bool _connectFileTransfer = false;
-  String _stationFilter = 'all'; // 'all' | 'favorites' | 'recent'
+  String _stationFilter = 'all'; // 'all' | 'favorites' | 'recent' | 'lan'
   bool _copiedIdRecently = false;
   bool _permanentPasswordSet = false;
   bool _isWindowMinimized = false;
 
-  // Remote ID input
+  // Remote ID input + live autocomplete query
   final IDTextEditingController _remoteIdController = IDTextEditingController();
   final FocusNode _remoteIdFocus = FocusNode();
   bool _remoteIdFocused = false;
+  String _remoteIdQuery = '';
 
   // Conference inline state
   late String _confRoomCode; // 6 digits
@@ -188,6 +190,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Future<void> _launchConferenceRoom(String rawCode) async {
+    if (!MetDeskPolicyService.instance.isCurrentDeviceAdmin) {
+      showToast(translate('Admin permission required'));
+      return;
+    }
     final digits = rawCode.replaceAll(RegExp(r'\D'), '');
     if (digits.length < 4) {
       showToast(translate('Enter Conference No'));
@@ -225,6 +231,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     for (final p in gFFI.favoritePeersModel.peers) {
       if (p.id.isNotEmpty) ids.add(p.id);
     }
+    for (final p in gFFI.lanPeersModel.peers) {
+      if (p.id.isNotEmpty) ids.add(p.id);
+    }
     if (ids.isNotEmpty) {
       try {
         await bind.queryOnlines(ids: ids.toList());
@@ -252,7 +261,84 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         : translate('Removed from Favorites'));
   }
 
-  List<Peer> _getFilteredStations() {
+  /// Rename / set custom alias for any saved or discovered station
+  Future<void> _showRenamePeerDialog(Peer peer) async {
+    final pal = _ConsolePalette.of(context);
+    final controller = TextEditingController(text: peer.alias);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          backgroundColor: pal.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: pal.bezelLight),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.edit_rounded, color: pal.accent, size: 20),
+              const SizedBox(width: 10),
+              Text(
+                translate('Rename'),
+                style: TextStyle(color: pal.textPrimary, fontSize: 16),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${translate("DEVICE ID")}: ${formatID(peer.id)}',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    color: pal.steel,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  style: TextStyle(color: pal.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: translate('Enter custom name...'),
+                    hintStyle: TextStyle(color: pal.hint),
+                  ),
+                  onSubmitted: (_) => Navigator.of(dialogCtx).pop(true),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: Text(translate('Cancel')),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: Text(translate('OK')),
+            ),
+          ],
+        );
+      },
+    );
+    if (saved == true) {
+      final newAlias = controller.text.trim();
+      await bind.mainSetPeerAlias(id: peer.id, alias: newAlias);
+      bind.mainLoadRecentPeers();
+      bind.mainLoadFavPeers();
+      bind.mainLoadLanPeers();
+      if (mounted) setState(() {});
+      showToast(translate('Saved'));
+    }
+    controller.dispose();
+  }
+
+  /// All unique known peers across Favorites, Recent, and Local Network (LAN)
+  List<Peer> _getAllMergedPeers() {
     final byId = <String, Peer>{};
     for (final p in gFFI.favoritePeersModel.peers) {
       if (p.id.isNotEmpty) byId[p.id] = p;
@@ -261,12 +347,49 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       if (p.id.isNotEmpty) {
         if (byId.containsKey(p.id)) {
           if (p.online) byId[p.id]!.online = true;
+          if (byId[p.id]!.alias.isEmpty && p.alias.isNotEmpty) {
+            byId[p.id]!.alias = p.alias;
+          }
         } else {
           byId[p.id] = p;
         }
       }
     }
-    final all = byId.values.toList();
+    for (final p in gFFI.lanPeersModel.peers) {
+      if (p.id.isNotEmpty) {
+        if (byId.containsKey(p.id)) {
+          byId[p.id]!.online = true;
+          if (byId[p.id]!.alias.isEmpty && p.alias.isNotEmpty) {
+            byId[p.id]!.alias = p.alias;
+          }
+        } else {
+          final copy = Peer.copy(p);
+          copy.online = true;
+          byId[p.id] = copy;
+        }
+      }
+    }
+    return byId.values.toList();
+  }
+
+  List<Peer> _getFilteredStations() {
+    if (_stationFilter == 'lan') {
+      final myId = MetDeskPolicyService.cleanId(gFFI.serverModel.serverId.text);
+      return gFFI.lanPeersModel.peers.where((p) {
+        if (p.id.isEmpty) return false;
+        return MetDeskPolicyService.cleanId(p.id) != myId;
+      }).map((p) {
+        final c = Peer.copy(p);
+        c.online = true;
+        return c;
+      }).toList();
+    }
+    if (_stationFilter == 'recent') {
+      return gFFI.recentPeersModel.peers
+          .where((p) => p.id.isNotEmpty)
+          .toList();
+    }
+    final all = _getAllMergedPeers();
     all.sort((a, b) {
       final aFav = _favIds.contains(a.id) ? 0 : 1;
       final bFav = _favIds.contains(b.id) ? 0 : 1;
@@ -278,20 +401,57 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (_stationFilter == 'favorites') {
       return all.where((p) => _favIds.contains(p.id)).toList();
     }
-    if (_stationFilter == 'recent') {
-      return gFFI.recentPeersModel.peers
-          .where((p) => p.id.isNotEmpty)
-          .toList();
-    }
     return all;
   }
 
+  /// Live autocomplete matches as the user types even 1 character into the ID input
+  List<Peer> _getAutocompleteMatches() {
+    final qRaw = _remoteIdQuery.trim();
+    if (qRaw.isEmpty) return const [];
+    final qDigits = qRaw.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    final qLower = qRaw.toLowerCase();
+    final all = _getAllMergedPeers();
+    final exactMatches = <Peer>[];
+    final prefixMatches = <Peer>[];
+    final containsMatches = <Peer>[];
+    for (final p in all) {
+      final pid = p.id.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+      final alias = p.alias.toLowerCase();
+      final host = p.hostname.toLowerCase();
+      final user = p.username.toLowerCase();
+      if (pid == qDigits) {
+        exactMatches.add(p);
+      } else if (pid.startsWith(qDigits) ||
+          alias.startsWith(qLower) ||
+          host.startsWith(qLower)) {
+        prefixMatches.add(p);
+      } else if (pid.contains(qDigits) ||
+          alias.contains(qLower) ||
+          host.contains(qLower) ||
+          user.contains(qLower)) {
+        containsMatches.add(p);
+      }
+    }
+    final res = [...exactMatches, ...prefixMatches, ...containsMatches];
+    // Hide dropdown if user already typed the exact complete ID alone and unfocused
+    if (!_remoteIdFocused && res.length == 1 &&
+        res.first.id.replaceAll(RegExp(r'\s+'), '') == qDigits) {
+      return const [];
+    }
+    return res.take(5).toList();
+  }
+
   void _connectToId(String rawId) {
+    if (MetDeskPolicyService.instance.isForceUpdateRequired) {
+      showToast(translate('Update required'));
+      return;
+    }
     final cleaned = rawId.replaceAll(RegExp(r'\s+'), '').trim();
     if (cleaned.isEmpty) {
       showToast(translate('Please enter remote ID'));
       return;
     }
+    _remoteIdFocus.unfocus();
     connect(context, cleaned, isFileTransfer: _connectFileTransfer);
   }
 
@@ -299,8 +459,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final data = await Clipboard.getData('text/plain');
     final text = data?.text?.trim() ?? '';
     if (text.isEmpty) return;
+    final clean = text.replaceAll(RegExp(r'\s+'), '');
     setState(() {
-      _remoteIdController.id = text.replaceAll(RegExp(r'\s+'), '');
+      _remoteIdController.id = clean;
+      _remoteIdQuery = _remoteIdController.text;
     });
   }
 
@@ -335,10 +497,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    MetDeskPolicyService.instance.ensureStarted();
     _confRoomCode = _generateConfDigits();
     _remoteIdFocus.addListener(() {
       if (mounted) {
         setState(() => _remoteIdFocused = _remoteIdFocus.hasFocus);
+      }
+    });
+    _remoteIdController.addListener(() {
+      if (mounted && _remoteIdQuery != _remoteIdController.text) {
+        setState(() => _remoteIdQuery = _remoteIdController.text);
       }
     });
 
@@ -348,28 +516,43 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     gFFI.recentPeersModel.addListener(_onPeersUpdated);
     gFFI.favoritePeersModel.addListener(_onPeersUpdated);
+    gFFI.lanPeersModel.addListener(_onPeersUpdated);
     windowManager.addListener(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       bind.mainLoadRecentPeers();
       bind.mainLoadFavPeers();
+      bind.mainLoadLanPeers();
+      bind.mainDiscover();
       await _refreshFavIds();
       await _refreshPermanentPasswordFlag();
       final lastRemoteId = await bind.mainGetLastRemoteId();
       if (mounted && lastRemoteId.isNotEmpty && _remoteIdController.id.isEmpty) {
         setState(() {
           _remoteIdController.id = lastRemoteId;
+          _remoteIdQuery = _remoteIdController.text;
         });
       }
       Future.delayed(const Duration(milliseconds: 600), _queryAllPeerOnlines);
     });
 
     _onlineQueryTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) _queryAllPeerOnlines();
+      if (mounted) {
+        _queryAllPeerOnlines();
+        if (_stationFilter == 'lan') {
+          bind.mainDiscover();
+          bind.mainLoadLanPeers();
+        }
+      }
     });
 
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      final curId = MetDeskPolicyService.cleanId(gFFI.serverModel.serverId.text);
+      if (curId.isNotEmpty &&
+          MetDeskPolicyService.instance.localDeviceId.value != curId) {
+        MetDeskPolicyService.instance.localDeviceId.value = curId;
+      }
       await _refreshConnectStatus();
       await _refreshPermanentPasswordFlag();
       final error = await bind.mainGetError();
@@ -590,6 +773,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     _onlineQueryTimer?.cancel();
     gFFI.recentPeersModel.removeListener(_onPeersUpdated);
     gFFI.favoritePeersModel.removeListener(_onPeersUpdated);
+    gFFI.lanPeersModel.removeListener(_onPeersUpdated);
     windowManager.removeListener(this);
     _remoteIdFocus.dispose();
     _remoteIdController.dispose();
@@ -609,8 +793,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       shouldBeBlocked(_block, canBeBlocked);
       bind.mainLoadRecentPeers();
       bind.mainLoadFavPeers();
+      bind.mainLoadLanPeers();
+      bind.mainDiscover();
       _refreshFavIds();
       _refreshPermanentPasswordFlag();
+      MetDeskPolicyService.instance.refreshNow();
     }
   }
 
@@ -624,8 +811,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
     final pal = _ConsolePalette.of(context);
+    final policy = MetDeskPolicyService.instance;
 
-    // Seamless edge-to-edge frameless console (zero outer box-in-box frame)
     return _buildBlock(
       child: ChangeNotifierProvider.value(
         value: gFFI.serverModel,
@@ -647,13 +834,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       _buildConsoleHeader(context, pal),
                       const SizedBox(height: 16),
                       Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: _isConferenceView && !isIncomingOnly
-                              ? _buildConferenceView(context, pal)
-                              : _buildRemoteAccessView(
-                                  context, pal, isIncomingOnly),
-                        ),
+                        child: Obx(() {
+                          final isAdmin = policy.isCurrentDeviceAdmin;
+                          final showConf =
+                              _isConferenceView && !isIncomingOnly && isAdmin;
+                          return AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            child: showConf
+                                ? _buildConferenceView(context, pal)
+                                : _buildRemoteAccessView(
+                                    context, pal, isIncomingOnly),
+                          );
+                        }),
                       ),
                       const SizedBox(height: 14),
                       _buildTelemetryFooter(pal),
@@ -661,6 +853,142 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ),
                 ),
               ),
+              // Non-dismissible Force Update Overlay when current version < min_version
+              Obx(() {
+                if (!policy.isForceUpdateRequired) {
+                  return const SizedBox.shrink();
+                }
+                return Positioned.fill(
+                  child: _buildForceUpdateOverlay(pal, policy),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildForceUpdateOverlay(
+      _ConsolePalette pal, MetDeskPolicyService policy) {
+    return Container(
+      color: pal.canvasBg.withOpacity(0.96),
+      child: Center(
+        child: Container(
+          width: 460,
+          padding: const EdgeInsets.all(28),
+          decoration: BoxDecoration(
+            color: pal.panel,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: pal.accent.withOpacity(0.55), width: 1.4),
+            boxShadow: [
+              BoxShadow(
+                color: pal.brandBlue.withOpacity(0.28),
+                blurRadius: 36,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: pal.brandBlue.withOpacity(0.16),
+                  border: Border.all(color: pal.accent, width: 1.5),
+                ),
+                child: Icon(Icons.system_update_alt_rounded,
+                    size: 32, color: pal.accentLight),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                translate('Mandatory Update Required'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: pal.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '${translate("This version of MetDesk is outdated and disabled. Please update to the latest version to continue.")}\n(v${MetDeskPolicyService.currentVersion} → v${policy.latestVersion.value})',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: pal.steel,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 22),
+              Obx(() {
+                final busy = policy.updateDownloading.value;
+                final prog = policy.updateProgress.value;
+                if (busy) {
+                  return Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: prog > 0 ? prog : null,
+                          minHeight: 8,
+                          backgroundColor: pal.recess,
+                          color: pal.accent,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        prog > 0
+                            ? '${policy.updateStatusText.value} ${(prog * 100).toStringAsFixed(0)}%'
+                            : policy.updateStatusText.value,
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          color: pal.accentLight,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => policy.downloadAndInstallUpdate(),
+                  child: Container(
+                    width: double.infinity,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    decoration: BoxDecoration(
+                      color: pal.brandBlue,
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: [
+                        BoxShadow(
+                          color: pal.brandBlue.withOpacity(0.45),
+                          blurRadius: 18,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.download_rounded,
+                            size: 18, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Text(
+                          translate('Download & Install Now'),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
         ),
@@ -671,6 +999,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget _buildConsoleHeader(BuildContext context, _ConsolePalette pal) {
     final isIncomingOnly = bind.isIncomingOnly();
     final actionPill = _buildSubtleHeaderActionPill(pal);
+    final policy = MetDeskPolicyService.instance;
 
     return Container(
       padding: const EdgeInsets.only(bottom: 14),
@@ -679,7 +1008,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       ),
       child: Row(
         children: [
-          // Left: Metsim Emblem + METDESK PRO + live status
+          // Left: Metsim Emblem + METDESK PRO (+ MASTER badge) + live status
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -689,8 +1018,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: pal.recess,
-                  border:
-                      Border.all(color: pal.accent.withOpacity(0.55), width: 1.3),
+                  border: Border.all(
+                      color: pal.accent.withOpacity(0.55), width: 1.3),
                   boxShadow: [
                     BoxShadow(
                       color: pal.brandBlue.withOpacity(pal.isDark ? 0.25 : 0.14),
@@ -754,6 +1083,43 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           ),
                         ),
                       ),
+                      Obx(() {
+                        if (!policy.isCurrentDeviceMaster) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Tooltip(
+                            message: translate('Open MetDesk Admin Panel'),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: () => launchUrl(
+                                Uri.parse(MetDeskPolicyService.adminPanelUrl),
+                                mode: LaunchMode.externalApplication,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: pal.brandBlue.withOpacity(0.22),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: pal.accent),
+                                ),
+                                child: Text(
+                                  'MASTER',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontFamily: 'monospace',
+                                    fontWeight: FontWeight.w800,
+                                    color: pal.accentLight,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -812,43 +1178,65 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
           const Spacer(),
 
-          // Center: Segmented Mode Switch (Remote Access | Create Conference)
+          // Center: Segmented Mode Switch (Conference ONLY shown to Admin-authorized devices!)
           if (!isIncomingOnly)
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: pal.recess,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: pal.bezel),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildModeSegmentButton(
-                    pal: pal,
-                    active: !_isConferenceView,
-                    icon: Icons.desktop_windows_rounded,
-                    label: translate('Remote Access'),
-                    onTap: () => setState(() => _isConferenceView = false),
-                  ),
-                  const SizedBox(width: 4),
-                  _buildModeSegmentButton(
-                    pal: pal,
-                    active: _isConferenceView,
-                    icon: Icons.videocam_rounded,
-                    label: translate('Create Conference'),
-                    onTap: () => setState(() => _isConferenceView = true),
-                  ),
-                ],
-              ),
-            ),
+            Obx(() {
+              final isAdmin = policy.isCurrentDeviceAdmin;
+              if (!isAdmin) return const SizedBox.shrink();
+              return Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: pal.recess,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: pal.bezel),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildModeSegmentButton(
+                      pal: pal,
+                      active: !_isConferenceView,
+                      icon: Icons.desktop_windows_rounded,
+                      label: translate('Remote Access'),
+                      onTap: () => setState(() => _isConferenceView = false),
+                    ),
+                    const SizedBox(width: 4),
+                    _buildModeSegmentButton(
+                      pal: pal,
+                      active: _isConferenceView,
+                      icon: Icons.videocam_rounded,
+                      label: translate('Create Conference'),
+                      onTap: () => setState(() => _isConferenceView = true),
+                    ),
+                  ],
+                ),
+              );
+            }),
 
           const Spacer(),
 
-          // Right: Auto-start / Permissions pill + Dark/Light Mode toggle + Settings
+          // Right: Auto-Update pill + Auto-start/Permissions pill + Dark/Light + Settings
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Obx(() {
+                if (!policy.hasOptionalUpdate || policy.isForceUpdateRequired) {
+                  return const SizedBox.shrink();
+                }
+                final busy = policy.updateDownloading.value;
+                final pct = (policy.updateProgress.value * 100).toInt();
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _compactActionPill(
+                    pal: pal,
+                    icon: Icons.system_update_alt_rounded,
+                    label: busy
+                        ? '${translate("Downloading update...")} $pct%'
+                        : '${translate("Update")} v${policy.latestVersion.value}',
+                    onTap: () => policy.downloadAndInstallUpdate(),
+                  ),
+                );
+              }),
               if (actionPill != null) ...[
                 actionPill,
                 const SizedBox(width: 8),
@@ -1358,8 +1746,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     });
   }
 
-  /// Card 2: Connect to Remote Device
+  /// Card 2: Connect to Remote Device + Live Instant ID Autocomplete Suggestions
   Widget _buildRemoteConnectCard(BuildContext context, _ConsolePalette pal) {
+    final suggestions = _getAutocompleteMatches();
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1378,7 +1768,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1470,7 +1859,95 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               ],
             ),
           ),
-          const SizedBox(height: 14),
+
+          // Live Instant ID/Name Autocomplete Matches directly below input
+          Expanded(
+            child: suggestions.isEmpty
+                ? const SizedBox.shrink()
+                : Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: pal.recess,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: pal.accent.withOpacity(0.35)),
+                    ),
+                    child: ListView.separated(
+                      itemCount: suggestions.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        color: pal.bezel.withOpacity(0.7),
+                      ),
+                      itemBuilder: (_, i) {
+                        final peer = suggestions[i];
+                        final name = peer.alias.trim().isNotEmpty
+                            ? peer.alias.trim()
+                            : (peer.hostname.trim().isNotEmpty
+                                ? peer.hostname.trim()
+                                : formatID(peer.id));
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            setState(() {
+                              _remoteIdController.id = peer.id;
+                              _remoteIdQuery = _remoteIdController.text;
+                            });
+                            _connectToId(peer.id);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 7),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 7.5,
+                                  height: 7.5,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: peer.online
+                                        ? _cOnline
+                                        : pal.hint,
+                                  ),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        name,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: pal.textPrimary,
+                                        ),
+                                      ),
+                                      Text(
+                                        formatID(peer.id),
+                                        style: TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 11,
+                                          color: pal.accentLight,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(Icons.arrow_forward_rounded,
+                                    size: 15, color: pal.accent),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1571,7 +2048,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  /// Right Column: Stations Directory (All | Favorites | Recent)
+  /// Right Column: Stations Directory (All | Favorites | Recent | Local Network / LAN)
   Widget _buildStationsCard(BuildContext context, _ConsolePalette pal) {
     final stations = _getFilteredStations();
 
@@ -1600,36 +2077,47 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: pal.recess,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: pal.bezel),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _stationTabBtn(
-                        pal: pal,
-                        id: 'all',
-                        label: translate('All'),
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: pal.recess,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: pal.bezel),
                       ),
-                      _stationTabBtn(
-                        pal: pal,
-                        id: 'favorites',
-                        label: translate('Favorites'),
-                        starIcon: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _stationTabBtn(
+                            pal: pal,
+                            id: 'all',
+                            label: translate('All'),
+                          ),
+                          _stationTabBtn(
+                            pal: pal,
+                            id: 'favorites',
+                            label: translate('Favorites'),
+                            icon: Icons.star_rounded,
+                          ),
+                          _stationTabBtn(
+                            pal: pal,
+                            id: 'recent',
+                            label: translate('Recent Sessions'),
+                          ),
+                          _stationTabBtn(
+                            pal: pal,
+                            id: 'lan',
+                            label: translate('Local Network'),
+                            icon: Icons.wifi_rounded,
+                          ),
+                        ],
                       ),
-                      _stationTabBtn(
-                        pal: pal,
-                        id: 'recent',
-                        label: translate('Recent Sessions'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Text(
                   '${stations.length} ${translate('STATIONS')}',
                   style: TextStyle(
@@ -1645,6 +2133,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   onTap: () {
                     bind.mainLoadRecentPeers();
                     bind.mainLoadFavPeers();
+                    bind.mainLoadLanPeers();
+                    bind.mainDiscover();
                     _refreshFavIds();
                     _queryAllPeerOnlines();
                   },
@@ -1667,7 +2157,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         Icon(
                           _stationFilter == 'favorites'
                               ? Icons.star_outline_rounded
-                              : Icons.devices_other_rounded,
+                              : (_stationFilter == 'lan'
+                                  ? Icons.wifi_find_rounded
+                                  : Icons.devices_other_rounded),
                           size: 36,
                           color: pal.bezelLight,
                         ),
@@ -1675,7 +2167,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         Text(
                           _stationFilter == 'favorites'
                               ? translate('empty_favorite_tip')
-                              : translate('empty_recent_tip'),
+                              : (_stationFilter == 'lan'
+                                  ? translate('empty_lan_tip')
+                                  : translate('empty_recent_tip')),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
@@ -1694,6 +2188,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         pal: pal,
                         peer: peer,
                         isFavorite: _favIds.contains(peer.id),
+                        onRename: () => _showRenamePeerDialog(peer),
                         onToggleFav: () => _toggleFavorite(peer),
                         onConnect: () => _connectToId(peer.id),
                       );
@@ -1733,14 +2228,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     required _ConsolePalette pal,
     required String id,
     required String label,
-    bool starIcon = false,
+    IconData? icon,
   }) {
     final active = _stationFilter == id;
     return InkWell(
       borderRadius: BorderRadius.circular(999),
-      onTap: () => setState(() => _stationFilter = id),
+      onTap: () {
+        setState(() => _stationFilter = id);
+        if (id == 'lan') {
+          bind.mainLoadLanPeers();
+          bind.mainDiscover();
+        }
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: active ? pal.bezelLight : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
@@ -1748,8 +2249,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (starIcon) ...[
-              Icon(Icons.star_rounded, size: 13.5, color: pal.accent),
+            if (icon != null) ...[
+              Icon(icon, size: 13.5, color: pal.accent),
               const SizedBox(width: 4),
             ],
             Text(
@@ -1767,7 +2268,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   // =========================================================================
-  // VIEW 2: INLINE CONFERENCE VIEW
+  // VIEW 2: INLINE CONFERENCE VIEW (Admin-Authorized Devices Only)
   // =========================================================================
   Widget _buildConferenceView(BuildContext context, _ConsolePalette pal) {
     final formattedRoom = _formatMtsRoom(_confRoomCode);
@@ -2258,7 +2759,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ),
           const Spacer(),
           Text(
-            'METDESK ENGINE v1.5.5',
+            'METDESK ENGINE v${MetDeskPolicyService.currentVersion}',
             style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 10.5,
@@ -2275,6 +2776,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (!isMacOS || !mounted) return;
     final isOutgoingOnly = bind.isOutgoingOnly();
     final pal = _ConsolePalette.of(context);
+    bool micGranted = false;
+    osxCanRecordAudio().then((s) {
+      micGranted = s == PermissionAuthorizeType.authorized;
+    });
+
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -2341,7 +2847,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ],
               ),
               content: SizedBox(
-                width: 440,
+                width: 460,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2370,12 +2876,35 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
                       watchIsInputMonitoring = true;
                     }),
+                    permRow('Microphone', micGranted, () async {
+                      await osxRequestAudio();
+                      final s = await osxCanRecordAudio();
+                      micGranted = s == PermissionAuthorizeType.authorized;
+                      if (!micGranted) {
+                        launchUrl(Uri.parse(
+                            'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'));
+                      }
+                      setDialogState(() {});
+                    }),
                   ],
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
+                  onPressed: () async {
+                    try {
+                      await Process.run(
+                          'tccutil', ['reset', 'All', 'com.metsim.metdesk']);
+                      showToast(translate('Permissions reset'));
+                    } catch (_) {}
+                    setDialogState(() {});
+                  },
+                  child: Text(translate('Reset Permissions')),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final s = await osxCanRecordAudio();
+                    micGranted = s == PermissionAuthorizeType.authorized;
                     setDialogState(() {});
                     if (mounted) setState(() {});
                   },
@@ -2396,6 +2925,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         bind.mainIsCanInputMonitoring(prompt: true);
                         watchIsInputMonitoring = true;
                       }
+                      osxRequestAudio();
                       launchUrl(Uri.parse(
                           'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
                       setDialogState(() {});
@@ -2425,6 +2955,7 @@ class _StationRowTile extends StatefulWidget {
   final _ConsolePalette pal;
   final Peer peer;
   final bool isFavorite;
+  final VoidCallback onRename;
   final VoidCallback onToggleFav;
   final VoidCallback onConnect;
 
@@ -2432,6 +2963,7 @@ class _StationRowTile extends StatefulWidget {
     required this.pal,
     required this.peer,
     required this.isFavorite,
+    required this.onRename,
     required this.onToggleFav,
     required this.onConnect,
   });
@@ -2601,13 +3133,37 @@ class _StationRowTileState extends State<_StationRowTile> {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              // Rename / Custom Alias Button
+              Tooltip(
+                message: translate('Rename'),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: widget.onRename,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pal.panel,
+                      border: Border.all(color: pal.bezel),
+                    ),
+                    child: Icon(
+                      Icons.edit_rounded,
+                      size: 14,
+                      color: pal.steel,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Favorite Star Toggle
               InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: widget.onToggleFav,
                 child: Container(
-                  width: 32,
-                  height: 32,
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: pal.panel,
@@ -2621,19 +3177,20 @@ class _StationRowTileState extends State<_StationRowTile> {
                     widget.isFavorite
                         ? Icons.star_rounded
                         : Icons.star_outline_rounded,
-                    size: 16,
+                    size: 15,
                     color: widget.isFavorite ? pal.accent : pal.steel,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
+              // Connect Pill Button
               InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: widget.onConnect,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 15, vertical: 7),
+                      horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
                     color: _hovered ? pal.brandBlue : pal.panel,
                     borderRadius: BorderRadius.circular(999),

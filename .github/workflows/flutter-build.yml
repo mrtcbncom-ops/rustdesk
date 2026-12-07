@@ -56,7 +56,7 @@ env:
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VCPKG_CMAKE_VERSION: "4.3.0"
   ARMV7_VCPKG_COMMIT_ID: "6f29f12e82a8293156836ad81cc9bf5af41fe836" # 2025.01.13, got "/opt/artifacts/vcpkg/vcpkg: No such file or directory" with latest version
-  VERSION: "1.5.5"
+  VERSION: "1.6.0"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
@@ -1135,6 +1135,10 @@ jobs:
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
+          # MetDesk: Seal Release.entitlements (audio-input, camera) + consistent bundle-identifier
+          # designated requirement so macOS TCC keeps Screen Recording / Accessibility / Input Monitoring / Microphone
+          # permissions valid across MetDesk updates instead of invalidating on every ad-hoc CDHash change.
+          codesign --force --deep --sign - --entitlements ./flutter/macos/Runner/Release.entitlements -r='designated => identifier "com.metsim.metdesk"' "./flutter/build/macos/Build/Products/Release/MetDesk.app"
           create-dmg --icon "MetDesk.app" 200 190 --hide-extension "MetDesk.app" --window-size 800 400 --app-drop-link 600 185 MetDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg "./flutter/build/macos/Build/Products/Release/MetDesk.app"
 
       - name: Upload unsigned macOS app

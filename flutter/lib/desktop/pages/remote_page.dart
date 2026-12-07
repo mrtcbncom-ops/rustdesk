@@ -20,6 +20,7 @@ import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
 import '../../utils/image.dart';
+import '../../utils/metdesk_policy.dart';
 import '../widgets/remote_toolbar.dart';
 import '../widgets/kb_layout_type_chooser.dart';
 import '../widgets/tabbar_widget.dart';
@@ -1537,11 +1538,13 @@ class _CtrlMouseSpotlightOverlayState
   @override
   void initState() {
     super.initState();
+    MetDeskPolicyService.instance.ensureStarted();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
   }
 
   void _togglePrivacyModeShortcut() {
     if (!mounted) return;
+    if (!MetDeskPolicyService.instance.isCurrentDeviceAdmin) return;
     final privacyModeState = PrivacyModeState.find(widget.id);
     final items =
         toolbarPrivacyMode(privacyModeState, context, widget.id, widget.ffi);

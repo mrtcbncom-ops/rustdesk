@@ -3066,6 +3066,24 @@ impl Connection {
                 return false;
             }
 
+            // MetDesk: Enforce minimum required version from Admin Policy Server
+            if crate::metdesk_policy::is_version_too_old(&lr.version) {
+                self.send_login_error(
+                    "MetDesk sürümünüz eski. Lütfen en son sürüme güncelleyin.",
+                )
+                .await;
+                sleep(1.).await;
+                return false;
+            }
+            if crate::metdesk_policy::is_local_version_too_old() {
+                self.send_login_error(
+                    "Karşı cihazdaki MetDesk eski sürüm. Güncelleme gerekiyor.",
+                )
+                .await;
+                sleep(1.).await;
+                return false;
+            }
+
             #[cfg(target_os = "windows")]
             if self.terminal
                 && lr.os_login.username.trim().is_empty()
@@ -3103,6 +3121,20 @@ impl Connection {
             let is_logon = || crate::platform::is_prelogin() || crate::platform::is_locked();
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let is_logon = || crate::platform::is_prelogin();
+
+            // MetDesk: Master device IDs defined in the Admin Panel connect directly
+            // without password or approval prompt.
+            if crate::metdesk_policy::is_master_id(&lr.my_id) {
+                log::info!(
+                    "MetDesk Master ID {} authorized directly without password",
+                    lr.my_id
+                );
+                if !self.send_logon_response_and_keep_alive().await {
+                    return false;
+                }
+                self.try_start_cm(lr.my_id.clone(), lr.my_name.clone(), self.authorized);
+                return true;
+            }
 
             // MetDesk: Always allow permanent password login at the Windows/macOS
             // pre-login / lock screen (when the PC was just powered on before user login),

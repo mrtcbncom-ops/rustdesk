@@ -951,8 +951,11 @@ class InputModel {
             mapMode: true);
       }
       // FIXME: e.character is wrong for dead keys, eg: ^ in de
+      final character = isDesktop && !isLinux && keyboardMode == kKeyTranslateMode
+          ? _translateCharacterForFlutterKey(e)
+          : (e.character ?? '');
       newKeyboardMode(
-          e.character ?? '',
+          character,
           e.physicalKey.usbHidUsage & 0xFFFF,
           // Show repeat event be converted to "release+press" events?
           e is KeyDownEvent || e is KeyRepeatEvent,
@@ -1235,6 +1238,32 @@ class InputModel {
       }
     }
     return null;
+  }
+
+  String _translateCharacterForFlutterKey(KeyEvent e) {
+    if (e is KeyUpEvent) return '';
+    final ch = e.character;
+    if (ch == null || ch.isEmpty) return '';
+    final isCtrl = HardwareKeyboard.instance.isControlPressed || ctrl;
+    final isMeta = HardwareKeyboard.instance.isMetaPressed || command;
+    final isAlt = HardwareKeyboard.instance.isAltPressed || alt;
+    if (isCtrl || isMeta) {
+      return '';
+    }
+    if (isAlt &&
+        (!isMacOS ||
+            HardwareKeyboard.instance.logicalKeysPressed
+                .contains(LogicalKeyboardKey.altLeft))) {
+      return '';
+    }
+    // Control chars, Space, and macOS NSF* function-key PUA (U+F700..U+F8FF)
+    // stay on physical map mode so Enter/Backspace/Arrows/Space/F-keys work natively.
+    for (final unit in ch.codeUnits) {
+      if (unit <= 0x20 || unit == 0x7F || (unit >= 0xF700 && unit <= 0xF8FF)) {
+        return '';
+      }
+    }
+    return ch;
   }
 
   /// Send Key Event

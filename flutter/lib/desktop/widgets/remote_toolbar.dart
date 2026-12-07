@@ -2720,7 +2720,7 @@ class _KeyboardMenu extends StatelessWidget {
       String? modeOnly;
       // Keep both map and legacy mode on web at the moment.
       // TODO: Remove legacy mode after web supports translate mode on web.
-      if (isInputSourceFlutter && isDesktop) {
+      if (isInputSourceFlutter && isLinux) {
         if (bind.sessionIsKeyboardModeSupported(
             sessionId: ffi.sessionId, mode: kKeyMapMode)) {
           modeOnly = kKeyMapMode;

@@ -3100,6 +3100,9 @@ impl LoginConfigHandler {
     pub fn save_keyboard_mode(&mut self, value: String) {
         let mut config = self.load_config();
         config.keyboard_mode = value;
+        config
+            .options
+            .insert("metdesk-kb-mode-migrated".to_string(), "1".to_string());
         self.save_config(config);
     }
 
@@ -3732,8 +3735,21 @@ impl LoginConfigHandler {
                 crate::flutter::push_global_event(crate::flutter::APP_TYPE_MAIN, evt);
             }
         }
-        if config.keyboard_mode.is_empty() {
+        if config.keyboard_mode.is_empty()
+            || (config.keyboard_mode == KeyboardMode::Map.to_string()
+                && config
+                    .options
+                    .get("metdesk-kb-mode-migrated")
+                    .map(|v| v.as_str())
+                    != Some("1"))
+        {
             if is_keyboard_mode_supported(
+                &KeyboardMode::Translate,
+                get_version_number(&pi.version),
+                &pi.platform,
+            ) {
+                config.keyboard_mode = KeyboardMode::Translate.to_string();
+            } else if is_keyboard_mode_supported(
                 &KeyboardMode::Map,
                 get_version_number(&pi.version),
                 &pi.platform,
@@ -3742,6 +3758,11 @@ impl LoginConfigHandler {
             } else {
                 config.keyboard_mode = KeyboardMode::Legacy.to_string();
             }
+            config
+                .options
+                .insert("metdesk-kb-mode-migrated".to_string(), "1".to_string());
+            #[cfg(windows)]
+            crate::keyboard::update_grab_get_key_name(&config.keyboard_mode);
         } else {
             let keyboard_modes =
                 crate::get_supported_keyboard_modes(get_version_number(&pi.version), &pi.platform);

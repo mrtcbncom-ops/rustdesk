@@ -283,12 +283,15 @@ impl<T: InvokeUiSession> Session<T> {
         let peer_version = self.get_peer_version();
         let platform = self.peer_platform();
 
+        if is_keyboard_mode_supported(&KeyboardMode::Translate, peer_version, &platform) {
+            return KeyboardMode::Translate.to_string();
+        }
         let supported_modes = get_supported_keyboard_modes(peer_version, &platform);
         if let Some(mode) = supported_modes.first() {
             return mode.to_string();
         } else {
             if self.get_peer_version() >= get_version_number("1.2.0") {
-                return KeyboardMode::Map.to_string();
+                return KeyboardMode::Translate.to_string();
             } else {
                 return KeyboardMode::Legacy.to_string();
             }

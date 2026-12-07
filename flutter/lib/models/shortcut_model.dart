@@ -524,7 +524,7 @@ void registerSessionShortcutActions(
           (ffi.ffiModel.pi.isWayland && mode != kKeyMapMode)) {
         return;
       }
-      if (isInputSourceFlutter && isDesktop) {
+      if (isInputSourceFlutter && isLinux) {
         final modeOnly = bind.sessionIsKeyboardModeSupported(
                 sessionId: sessionId, mode: kKeyMapMode)
             ? kKeyMapMode

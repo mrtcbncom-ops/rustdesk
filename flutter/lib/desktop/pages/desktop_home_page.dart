@@ -820,6 +820,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           key: _childKey,
           color: pal.canvasBg,
           child: Stack(
+            fit: StackFit.expand,
             children: [
               Positioned.fill(
                 child: CustomPaint(
@@ -854,14 +855,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
               ),
               // Non-dismissible Force Update Overlay when current version < min_version
-              Obx(() {
-                if (!policy.isForceUpdateRequired) {
-                  return const SizedBox.shrink();
-                }
-                return Positioned.fill(
-                  child: _buildForceUpdateOverlay(pal, policy),
-                );
-              }),
+              Positioned.fill(
+                child: Obx(() {
+                  if (!policy.isForceUpdateRequired) {
+                    return const IgnorePointer(child: SizedBox.shrink());
+                  }
+                  return _buildForceUpdateOverlay(pal, policy);
+                }),
+              ),
             ],
           ),
         ),

@@ -113,8 +113,8 @@ pub fn core_main() -> Option<CoreMainAction> {
         let should_check_start_tray = crate::check_process("--server", false);
         #[cfg(target_os = "windows")]
         let should_check_start_tray = !config::option2bool(
-            keys::OPTION_STOP_SERVICE,
-            &config::Config::get_option(keys::OPTION_STOP_SERVICE),
+            "stop-service",
+            &config::Config::get_option("stop-service"),
         );
         if should_check_start_tray && !crate::check_process("--tray", true) {
             #[cfg(target_os = "linux")]

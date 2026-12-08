@@ -962,7 +962,6 @@ pub fn block_input(_v: bool) -> (bool, String) {
 }
 
 pub fn ensure_default_autostart() {
-    use base::config::keys;
     let Some(home) = std::env::var_os("HOME") else {
         return;
     };
@@ -971,8 +970,8 @@ pub fn ensure_default_autostart() {
         .join("LaunchAgents");
     let plist_path = agents_dir.join("com.metsim.metdesk.autostart.plist");
     let stopped = hbb_common::config::option2bool(
-        keys::OPTION_STOP_SERVICE,
-        &hbb_common::config::Config::get_option(keys::OPTION_STOP_SERVICE),
+        "stop-service",
+        &hbb_common::config::Config::get_option("stop-service"),
     );
     if stopped || is_installed_daemon(false) {
         let _ = std::fs::remove_file(&plist_path);

@@ -1951,15 +1951,14 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
 }
 
 pub fn ensure_default_autostart() {
-    use base::config::keys;
     use std::path::PathBuf;
     let app_name = crate::get_app_name();
     let run_subkey = r"Software\Microsoft\Windows\CurrentVersion\Run";
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     if is_installed()
         || hbb_common::config::option2bool(
-            keys::OPTION_STOP_SERVICE,
-            &Config::get_option(keys::OPTION_STOP_SERVICE),
+            "stop-service",
+            &Config::get_option("stop-service"),
         )
     {
         if let Ok(key) = hkcu.open_subkey_with_flags(run_subkey, KEY_WRITE) {

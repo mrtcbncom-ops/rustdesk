@@ -2180,7 +2180,7 @@ pub async fn get_key(sync: bool) -> String {
         let mut options = crate::ipc::get_options_async().await;
         options.remove("key").unwrap_or_default()
     };
-    if key.is_empty() {
+    if key.is_empty() || key == "R+NsugIZuKjV+JbqGDEyVidObQSvPajacR6S9HrkHNU=" {
         key = config::RS_PUB_KEY.to_owned();
     }
     key

@@ -20,6 +20,7 @@ import 'package:flutter_hbb/models/printer_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -616,6 +617,16 @@ class _GeneralState extends State<_General> {
         return const Offstage();
       }
 
+      final showWinInstall =
+          isWindows && !bind.isDisableInstallation() && !bind.mainIsInstalled();
+      final showWinDaemon = isWindows &&
+          !bind.isDisableInstallation() &&
+          bind.mainIsInstalled() &&
+          !bind.mainIsInstalledDaemon(prompt: false);
+      final showMacDaemon = isMacOS &&
+          bind.mainIsInstalled() &&
+          !bind.mainIsInstalledDaemon(prompt: false);
+
       return _Card(title: 'Service', children: [
         _Button(serviceStop.value ? 'Start' : 'Stop', () {
           () async {
@@ -626,7 +637,34 @@ class _GeneralState extends State<_General> {
               serviceBtnEnabled.value = true;
             });
           }();
-        }, enabled: serviceBtnEnabled.value)
+        }, enabled: serviceBtnEnabled.value),
+        if (showWinInstall)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: _Button('Auto-Start', () {
+              () async {
+                await rustDeskWinManager.closeAllSubWindows();
+                bind.mainGotoInstall();
+              }();
+            }),
+          )
+        else if (showWinDaemon)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: _Button('Auto-Start', () {
+              () async {
+                await rustDeskWinManager.closeAllSubWindows();
+                await start_service(true);
+              }();
+            }),
+          )
+        else if (showMacDaemon)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: _Button('Auto-Start', () {
+              bind.mainIsInstalledDaemon(prompt: true);
+            }),
+          ),
       ]);
     });
   }

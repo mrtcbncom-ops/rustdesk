@@ -1403,20 +1403,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  /// Discreet header pill for Windows/macOS boot service auto-start or macOS permissions.
+  /// Discreet header pill for Windows upgrade or macOS permissions.
   Widget? _buildSubtleHeaderActionPill(_ConsolePalette pal) {
     if (isWindows && !bind.isDisableInstallation()) {
-      if (!bind.mainIsInstalled()) {
-        return _compactActionPill(
-          pal: pal,
-          icon: Icons.power_settings_new_rounded,
-          label: translate('Auto-Start'),
-          onTap: () async {
-            await rustDeskWinManager.closeAllSubWindows();
-            bind.mainGotoInstall();
-          },
-        );
-      }
       if (bind.mainIsInstalledLowerVersion()) {
         return _compactActionPill(
           pal: pal,
@@ -1425,19 +1414,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           onTap: () async {
             await rustDeskWinManager.closeAllSubWindows();
             bind.mainUpdateMe();
-          },
-        );
-      }
-      if (!bind.isOutgoingOnly() &&
-          !mainGetBoolOptionSync(kOptionStopService) &&
-          !bind.mainIsInstalledDaemon(prompt: false)) {
-        return _compactActionPill(
-          pal: pal,
-          icon: Icons.power_settings_new_rounded,
-          label: translate('Auto-Start'),
-          onTap: () async {
-            await rustDeskWinManager.closeAllSubWindows();
-            await start_service(true);
           },
         );
       }
@@ -1456,19 +1432,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           icon: Icons.verified_user_rounded,
           label: translate('Permissions'),
           onTap: _showUnifiedPermissionsDialog,
-        );
-      }
-      if (!isOutgoingOnly &&
-          !svcStopped.value &&
-          bind.mainIsInstalled() &&
-          !bind.mainIsInstalledDaemon(prompt: false)) {
-        return _compactActionPill(
-          pal: pal,
-          icon: Icons.power_settings_new_rounded,
-          label: translate('Auto-Start'),
-          onTap: () async {
-            bind.mainIsInstalledDaemon(prompt: true);
-          },
         );
       }
     }

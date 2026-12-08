@@ -14,11 +14,11 @@ class MetDeskPolicyService {
 
   static const String policyUrl = 'http://91.98.206.2:21120/api/policy';
   static const String adminPanelUrl = 'http://91.98.206.2:21120/admin';
-  static const String currentVersion = '1.6.0';
+  static const String currentVersion = '1.6.1';
 
   final RxString localDeviceId = ''.obs;
-  final RxString minVersion = '1.6.0'.obs;
-  final RxString latestVersion = '1.6.0'.obs;
+  final RxString minVersion = '1.6.1'.obs;
+  final RxString latestVersion = '1.6.1'.obs;
   final RxString downloadWindows = ''.obs;
   final RxString downloadMacos = ''.obs;
   final RxSet<String> featureAllowedIds = <String>{}.obs;
@@ -101,7 +101,7 @@ class MetDeskPolicyService {
       if (res.statusCode == 200) {
         final body = await res.transform(utf8.decoder).join();
         final data = jsonDecode(body) as Map<String, dynamic>;
-        minVersion.value = (data['min_version'] ?? '1.6.0').toString().trim();
+        minVersion.value = (data['min_version'] ?? '1.6.1').toString().trim();
         latestVersion.value =
             (data['latest_version'] ?? currentVersion).toString().trim();
         downloadWindows.value = (data['download_windows'] ?? '').toString().trim();

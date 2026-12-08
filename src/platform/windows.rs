@@ -1942,11 +1942,44 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
     if exist \"%PUBLIC%\\Desktop\\{app_name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{app_name}.lnk\"
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
+    reg delete \"HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"{app_name}\" /f
     ",
         before_uninstall=get_before_uninstall(kill_self)?,
         uninstall_amyuni_idd=get_uninstall_amyuni_idd(),
         app_name = crate::get_app_name(),
     ))
+}
+
+pub fn ensure_default_autostart() {
+    use base::config::keys;
+    use std::path::PathBuf;
+    let app_name = crate::get_app_name();
+    let run_subkey = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if is_installed()
+        || hbb_common::config::option2bool(
+            keys::OPTION_STOP_SERVICE,
+            &Config::get_option(keys::OPTION_STOP_SERVICE),
+        )
+    {
+        if let Ok(key) = hkcu.open_subkey_with_flags(run_subkey, KEY_WRITE) {
+            let _ = key.delete_value(&app_name);
+        }
+        return;
+    }
+    let Ok(cur_exe) = std::env::current_exe() else {
+        return;
+    };
+    let temp_dir: PathBuf = std::env::temp_dir();
+    if cur_exe.starts_with(&temp_dir) {
+        return;
+    }
+    if let Some(exe_str) = cur_exe.to_str() {
+        if let Ok((key, _)) = hkcu.create_subkey(run_subkey) {
+            let cmd = format!("\"{}\"", exe_str);
+            let _ = key.set_value(&app_name, &cmd);
+        }
+    }
 }
 
 pub fn uninstall_me(kill_self: bool) -> ResultType<()> {

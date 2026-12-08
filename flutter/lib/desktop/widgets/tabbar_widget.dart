@@ -481,6 +481,12 @@ class _DesktopTabState extends State<DesktopTab>
 
     // hide window on close
     if (isMainWindow) {
+      if (isWindows) {
+        // Keep MetDesk alive in the Windows system tray when X is clicked.
+        await mainWindowClose();
+        super.onWindowClose();
+        return;
+      }
       if (rustDeskWinManager.getActiveWindows().contains(kMainWindowId)) {
         await rustDeskWinManager.unregisterActiveWindow(kMainWindowId);
       }

@@ -261,6 +261,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         : translate('Removed from Favorites'));
   }
 
+  Future<void> _deletePeer(Peer peer) async {
+    if (_stationFilter == 'lan') {
+      await bind.mainRemoveDiscovered(id: peer.id);
+      bind.mainLoadLanPeers();
+    } else {
+      await bind.mainRemovePeer(id: peer.id);
+      if (_favIds.contains(peer.id)) {
+        final favs = (await bind.mainGetFav()).toList()..remove(peer.id);
+        await bind.mainStoreFav(favs: favs);
+        _favIds = favs.toSet();
+      }
+      if (_stationFilter == 'all') {
+        await bind.mainRemoveDiscovered(id: peer.id);
+        bind.mainLoadLanPeers();
+      }
+      bind.mainLoadRecentPeers();
+      bind.mainLoadFavPeers();
+    }
+    if (mounted) setState(() {});
+    showToast(translate('Remove'));
+  }
+
   /// Rename / set custom alias for any saved or discovered station
   Future<void> _showRenamePeerDialog(Peer peer) async {
     final pal = _ConsolePalette.of(context);
@@ -763,7 +785,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void onWindowClose() {
     super.onWindowClose();
-    bind.mainOnMainWindowClose();
+    if (!isWindows) {
+      bind.mainOnMainWindowClose();
+    }
   }
 
   @override
@@ -2190,6 +2214,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         peer: peer,
                         isFavorite: _favIds.contains(peer.id),
                         onRename: () => _showRenamePeerDialog(peer),
+                        onDelete: () => _deletePeer(peer),
                         onToggleFav: () => _toggleFavorite(peer),
                         onConnect: () => _connectToId(peer.id),
                       );
@@ -2735,7 +2760,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
                 const SizedBox(width: 7),
                 Text(
-                  'RELAY: 91.98.206.2',
+                  ready
+                      ? 'METDESK CLOUD • ${translate('Ready').toUpperCase()}'
+                      : 'METDESK CLOUD • ${translate('Connecting...').toUpperCase()}',
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 10.5,
@@ -2957,6 +2984,7 @@ class _StationRowTile extends StatefulWidget {
   final Peer peer;
   final bool isFavorite;
   final VoidCallback onRename;
+  final VoidCallback onDelete;
   final VoidCallback onToggleFav;
   final VoidCallback onConnect;
 
@@ -2965,6 +2993,7 @@ class _StationRowTile extends StatefulWidget {
     required this.peer,
     required this.isFavorite,
     required this.onRename,
+    required this.onDelete,
     required this.onToggleFav,
     required this.onConnect,
   });
@@ -3152,6 +3181,29 @@ class _StationRowTileState extends State<_StationRowTile> {
                     child: Icon(
                       Icons.edit_rounded,
                       size: 14,
+                      color: pal.steel,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Delete Peer Button
+              Tooltip(
+                message: translate('Delete'),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: widget.onDelete,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pal.panel,
+                      border: Border.all(color: pal.bezel),
+                    ),
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 15,
                       color: pal.steel,
                     ),
                   ),

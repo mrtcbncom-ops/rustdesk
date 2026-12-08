@@ -4797,7 +4797,7 @@ pub async fn handle_hash(
         hasher.finalize()[..].into()
     };
 
-    if request_approval {
+    if request_approval && !is_master_self {
         interface.msgbox(
             "wait-remote-accept-nook",
             "Prompt",

@@ -961,6 +961,54 @@ pub fn block_input(_v: bool) -> (bool, String) {
     (true, "".to_owned())
 }
 
+pub fn ensure_default_autostart() {
+    use base::config::keys;
+    let Some(home) = std::env::var_os("HOME") else {
+        return;
+    };
+    let agents_dir = std::path::PathBuf::from(home)
+        .join("Library")
+        .join("LaunchAgents");
+    let plist_path = agents_dir.join("com.metsim.metdesk.autostart.plist");
+    let stopped = hbb_common::config::option2bool(
+        keys::OPTION_STOP_SERVICE,
+        &hbb_common::config::Config::get_option(keys::OPTION_STOP_SERVICE),
+    );
+    if stopped || is_installed_daemon(false) {
+        let _ = std::fs::remove_file(&plist_path);
+        return;
+    }
+    if !is_installed() || plist_path.exists() {
+        return;
+    }
+    let app_name = crate::get_app_name();
+    let exe = format!("/Applications/{app_name}.app/Contents/MacOS/{app_name}");
+    if !std::path::Path::new(&exe).exists() {
+        return;
+    }
+    if std::fs::create_dir_all(&agents_dir).is_err() {
+        return;
+    }
+    let plist = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.metsim.metdesk.autostart</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{exe}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+"#
+    );
+    let _ = std::fs::write(&plist_path, plist);
+}
+
 pub fn is_installed() -> bool {
     if let Ok(p) = std::env::current_exe() {
         return p

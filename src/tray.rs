@@ -205,6 +205,19 @@ fn make_tray() -> hbb_common::ResultType<()> {
                         .unwrap()
                         .as_mut()
                         .map(|t| t.set_visible(false));
+                    #[cfg(windows)]
+                    if !crate::platform::is_self_service_running() {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x08000000;
+                        let app_exe = format!("{}.exe", crate::get_app_name());
+                        let pid_filter = format!("PID ne {}", std::process::id());
+                        let _ = std::process::Command::new("taskkill")
+                            .args(["/F", "/IM", &app_exe, "/FI", &pid_filter])
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .status();
+                        *control_flow = ControlFlow::Exit;
+                        return;
+                    }
                     if !crate::platform::uninstall_service(false, false) {
                         *control_flow = ControlFlow::Exit;
                     }

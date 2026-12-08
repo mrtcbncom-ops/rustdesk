@@ -31,7 +31,12 @@ lazy_static::lazy_static! {
 }
 
 fn clean_id(id: &str) -> String {
-    id.chars().filter(|c| !c.is_whitespace()).collect()
+    id.split('@')
+        .next()
+        .unwrap_or(id)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
 }
 
 fn fetch_policy_sync() -> Option<MetDeskPolicy> {
@@ -40,14 +45,19 @@ fn fetch_policy_sync() -> Option<MetDeskPolicy> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let req = format!(
-        "GET {POLICY_PATH} HTTP/1.1\r\nHost: {POLICY_HOST}:{POLICY_PORT}\r\nConnection: close\r\nAccept: application/json\r\n\r\n"
+        "GET {POLICY_PATH} HTTP/1.0\r\nHost: {POLICY_HOST}:{POLICY_PORT}\r\nConnection: close\r\nAccept: application/json\r\n\r\n"
     );
     stream.write_all(req.as_bytes()).ok()?;
     let mut buf = Vec::with_capacity(2048);
     let _ = stream.read_to_end(&mut buf);
     let resp = String::from_utf8_lossy(&buf);
-    let body = resp.split("\r\n\r\n").nth(1)?;
-    match serde_json::from_str::<MetDeskPolicy>(body.trim()) {
+    let body = resp.split("\r\n\r\n").nth(1)?.trim();
+    // Handle both plain JSON and any proxy-introduced chunked framing cleanly.
+    let json_slice = match (body.find('{'), body.rfind('}')) {
+        (Some(start), Some(end)) if start <= end => &body[start..=end],
+        _ => body,
+    };
+    match serde_json::from_str::<MetDeskPolicy>(json_slice) {
         Ok(p) => Some(p),
         Err(e) => {
             log::debug!("MetDesk policy parse failed: {e}");

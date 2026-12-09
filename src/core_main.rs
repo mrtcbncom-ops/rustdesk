@@ -150,7 +150,11 @@ pub fn core_main() -> Option<CoreMainAction> {
     if _is_flutter_invoke_new_connection {
         return core_main_invoke_new_connection(std::env::args()).map(CoreMainAction::StartUi);
     }
-    let click_setup = cfg!(windows) && args.is_empty() && crate::common::is_setup(&arg_exe);
+    let click_setup = cfg!(windows)
+        && args.is_empty()
+        && (crate::common::is_setup(&arg_exe)
+            || (crate::platform::is_installed()
+                && crate::ui_interface::is_installed_lower_version()));
     if click_setup && !config::is_disable_installation() {
         args.push("--install".to_owned());
         flutter_args.push("--install".to_string());

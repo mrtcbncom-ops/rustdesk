@@ -181,6 +181,35 @@ pub fn is_can_screen_recording(prompt: bool) -> bool {
     autoreleasepool(|| unsafe_is_can_screen_recording(prompt))
 }
 
+static AUTO_REPAIRED_SCREEN_CAPTURE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Automatically repairs stale macOS TCC Screen Recording entries (e.g. after
+/// an ad-hoc / rebuilt update) at most once per process launch when an incoming
+/// remote session cannot capture the screen.
+pub fn auto_repair_screen_recording_if_needed() -> bool {
+    if is_can_screen_recording(false) {
+        return false;
+    }
+    if AUTO_REPAIRED_SCREEN_CAPTURE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return false;
+    }
+    log::warn!("macOS Screen Recording permission missing on incoming session; running automatic TCC ScreenCapture reset");
+    let bundle_id = "com.metsim.metdesk";
+    let _ = Command::new("/usr/bin/tccutil")
+        .args(["reset", "ScreenCapture", bundle_id])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let _ = is_can_screen_recording(true);
+    let _ = Command::new("/usr/bin/open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    true
+}
+
 // macOS >= 10.15
 // https://stackoverflow.com/questions/56597221/detecting-screen-recording-settings-on-macos-catalina/
 // remove just one app from all the permissions: tccutil reset All com.carriez.rustdesk

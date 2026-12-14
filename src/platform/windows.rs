@@ -1664,6 +1664,11 @@ fn get_after_install(
 }
 
 pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> ResultType<()> {
+    // Always clear any stale `stop-service = 'Y'` from an earlier stop/uninstall so
+    // fresh installs and mandatory updates cleanly recreate & start the Windows service.
+    if Config::get_option("stop-service") == "Y" {
+        Config::set_option("stop-service".into(), "".into());
+    }
     // MSI and EXE installations use different registry layouts, so MSI-to-EXE upgrades are not supported.
     let (installed_subkey, _, _, _) = get_install_info();
     if get_windows_installer_state(&installed_subkey)? == Some(true) {
@@ -1863,6 +1868,9 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
 }
 
 pub fn run_after_install() -> ResultType<()> {
+    if Config::get_option("stop-service") == "Y" {
+        Config::set_option("stop-service".into(), "".into());
+    }
     let (_, _, _, exe) = get_install_info();
     run_cmds(
         native_after_install_commands(get_after_install(&exe, None, None, None), &exe, false)?,
@@ -3474,6 +3482,48 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     std::process::exit(0);
 }
 
+/// Cleanly exits all MetDesk processes from the Windows system tray without
+/// uninstalling the Windows service or persisting `stop-service = 'Y'`.
+/// Returns `true` if stopping the service failed or UAC was cancelled so the
+/// tray icon remains visible.
+pub fn stop_and_exit_app() -> bool {
+    log::info!("Exiting MetDesk cleanly from tray...");
+    // Ensure reopening MetDesk never gets stuck in a stopped-service state.
+    if Config::get_option("stop-service") == "Y" {
+        Config::set_option("stop-service".into(), "".into());
+    }
+    let app_name = crate::get_app_name();
+    let app_exe = format!("{app_name}.exe");
+    let pid_filter = format!("PID ne {}", get_current_pid());
+
+    if is_self_service_running() {
+        let cmds = format!(
+            "
+    chcp 65001
+    sc stop {app_name}
+    taskkill /F /IM {broker_exe}
+    taskkill /F /IM {app_exe} /FI \"{pid_filter}\"
+    ",
+            broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
+        );
+        if let Err(err) = run_cmds(cmds, false, "exit") {
+            log::debug!("Tray exit cancelled or failed: {err}");
+            return true;
+        }
+        std::process::exit(0);
+    }
+
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/IM", WIN_TOPMOST_INJECTED_PROCESS_EXE])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/IM", &app_exe, "/FI", &pid_filter])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+    std::process::exit(0);
+}
+
 fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallCommands> {
     let app_name = crate::get_app_name();
     for value in [path, exe] {
@@ -3615,7 +3665,10 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         .flatten()
         .collect::<Vec<_>>();
     kill_process_by_pids(&app_exe_name, tray_pids)?;
-    let is_service_running = is_self_service_running();
+    if Config::get_option("stop-service") == "Y" {
+        Config::set_option("stop-service".into(), "".into());
+    }
+    let is_service_running = is_self_service_running() || is_installed_daemon();
 
     let mut version_major = "0";
     let mut version_minor = "0";

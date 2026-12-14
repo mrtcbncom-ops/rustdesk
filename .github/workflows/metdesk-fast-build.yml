@@ -2,6 +2,9 @@ name: MetDesk Fast Build (Windows x64 + macOS)
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'metdesk-v*'
 
 jobs:
   run-metdesk-fast-build:

@@ -956,5 +956,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Microphone", "Mikrofon"),
         ("Reset Permissions", "İzinleri Sıfırla"),
         ("Permissions reset", "macOS izinleri sıfırlandı"),
+        ("Exit", "Çıkış"),
+        ("macOS Permissions", "macOS İzinleri"),
+        ("Fix Screen Permission", "Ekran İznini Düzelt"),
+        ("Reset All Permissions", "Tüm İzinleri Sıfırla"),
+        ("Restart MetDesk", "MetDesk'i Yeniden Başlat"),
+        ("Granted", "Verildi"),
+        ("Not granted", "Verilmedi"),
+        ("Screen Recording permission issue detected", "Ekran Kaydı izni sorunu algılandı"),
+        ("If remote users cannot see your screen even though Screen Recording is enabled, repair the macOS permission entry and restart MetDesk.", "Ekran Kaydı izni açık olmasına rağmen karşı taraf ekranınızı göremiyorsa, macOS izin kaydını onarıp MetDesk'i yeniden başlatın."),
+        ("Screen Recording permission was refreshed. Enable MetDesk in System Settings, then click Restart MetDesk.", "Ekran Kaydı izni yenilendi. Sistem Ayarları'ndan MetDesk anahtarını açın ve ardından MetDesk'i Yeniden Başlat'a tıklayın."),
     ].iter().cloned().collect();
 }

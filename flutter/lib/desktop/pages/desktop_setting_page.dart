@@ -20,6 +20,7 @@ import 'package:flutter_hbb/models/printer_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/utils/macos_permission_helper.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -394,6 +395,167 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
 
 //#region pages
 
+class _MacOSPermissionsCard extends StatefulWidget {
+  const _MacOSPermissionsCard({Key? key}) : super(key: key);
+
+  @override
+  State<_MacOSPermissionsCard> createState() => _MacOSPermissionsCardState();
+}
+
+class _MacOSPermissionsCardState extends State<_MacOSPermissionsCard> {
+  bool _busy = false;
+  String? _statusMessage;
+
+  Future<void> _repair({required bool resetAll}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+    });
+    final ok = await MacOSPermissionHelper.repairPermissions(
+      resetAll: resetAll,
+      openSettings: true,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _statusMessage = ok
+          ? translate(
+              'Screen Recording permission was refreshed. Enable MetDesk in System Settings, then click Restart MetDesk.')
+          : translate('Failed');
+    });
+    showToast(ok
+        ? translate('Permissions reset')
+        : translate('Failed'));
+  }
+
+  Widget _permStatusRow(String label, bool granted, String settingsUrl) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(
+            granted ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
+            size: 18,
+            color: granted ? const Color(0xFF22C55E) : const Color(0xFFF59E0B),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              translate(label),
+              style: const TextStyle(fontSize: 13.5),
+            ),
+          ),
+          Text(
+            granted ? translate('Granted') : translate('Not granted'),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: granted ? const Color(0xFF22C55E) : const Color(0xFFF59E0B),
+            ),
+          ),
+          if (!granted) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse(settingsUrl)),
+              child: Text(translate('Configure')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isOutgoingOnly = bind.isOutgoingOnly();
+    final screenOk =
+        isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false);
+    final accOk = isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false);
+    final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
+
+    return _Card(
+      title: 'macOS Permissions',
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _kContentHMargin),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                translate(
+                    'If remote users cannot see your screen even though Screen Recording is enabled, repair the macOS permission entry and restart MetDesk.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              _permStatusRow(
+                'Screen Recording',
+                screenOk,
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+              ),
+              _permStatusRow(
+                'Accessibility',
+                accOk,
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+              ),
+              _permStatusRow(
+                'Input Monitoring',
+                inputOk,
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
+              ),
+              if (_statusMessage != null) ...[
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                        color: const Color(0xFFF59E0B).withOpacity(0.45)),
+                  ),
+                  child: Text(
+                    _statusMessage!,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: _busy ? null : () => _repair(resetAll: false),
+                    icon: const Icon(Icons.build_circle_outlined, size: 16),
+                    label: Text(translate('Fix Screen Permission')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _repair(resetAll: true),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                    label: Text(translate('Reset All Permissions')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => MacOSPermissionHelper.restartMetDesk(),
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(translate('Restart MetDesk')),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {}),
+                    child: Text(translate('Refresh')),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _QuickMessagesCard extends StatefulWidget {
   @override
   State<_QuickMessagesCard> createState() => _QuickMessagesCardState();
@@ -526,6 +688,7 @@ class _GeneralState extends State<_General> {
       controller: scrollController,
       children: [
         if (!isWeb) service(),
+        if (isMacOS && !isWeb) const _MacOSPermissionsCard(),
         theme(),
         _Card(title: 'Language', children: [language()]),
         _QuickMessagesCard(),

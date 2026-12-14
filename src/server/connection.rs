@@ -2352,6 +2352,10 @@ impl Connection {
                     noperms.push(super::audio_service::NAME);
                 }
                 let mut s = s.write().unwrap();
+                #[cfg(target_os = "macos")]
+                {
+                    crate::platform::macos::auto_repair_screen_recording_if_needed();
+                }
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 let _h = try_start_record_cursor_pos();
                 self.auto_disconnect_timer = Self::get_auto_disconenct_timer();

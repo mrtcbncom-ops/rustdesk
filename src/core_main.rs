@@ -108,14 +108,18 @@ pub fn core_main() -> Option<CoreMainAction> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     if args.is_empty() {
         #[cfg(target_os = "windows")]
-        crate::platform::windows::ensure_default_autostart();
+        {
+            // Clear any stale `stop-service = 'Y'` left behind by an earlier stop/reinstall
+            // so reopening MetDesk always reconnects cleanly instead of getting stuck.
+            if config::Config::get_option("stop-service") == "Y" {
+                config::Config::set_option("stop-service".into(), "".into());
+            }
+            crate::platform::windows::ensure_default_autostart();
+        }
         #[cfg(target_os = "linux")]
         let should_check_start_tray = crate::check_process("--server", false);
         #[cfg(target_os = "windows")]
-        let should_check_start_tray = !config::option2bool(
-            "stop-service",
-            &config::Config::get_option("stop-service"),
-        );
+        let should_check_start_tray = true;
         if should_check_start_tray && !crate::check_process("--tray", true) {
             #[cfg(target_os = "linux")]
             hbb_common::allow_err!(crate::platform::check_autostart_config());

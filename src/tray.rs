@@ -70,7 +70,11 @@ fn make_tray() -> hbb_common::ResultType<()> {
     // The tray icon is only shown when the service is running, so we don't need to check
     // the `stop-service` option here.
     let quit_i = if !hide_stop_service {
-        Some(MenuItem::new(translate("Stop service".to_owned()), true, None))
+        #[cfg(windows)]
+        let label = translate("Exit".to_owned());
+        #[cfg(not(windows))]
+        let label = translate("Stop service".to_owned());
+        Some(MenuItem::new(label, true, None))
     } else {
         None
     };
@@ -206,18 +210,13 @@ fn make_tray() -> hbb_common::ResultType<()> {
                         .as_mut()
                         .map(|t| t.set_visible(false));
                     #[cfg(windows)]
-                    if !crate::platform::is_self_service_running() {
-                        use std::os::windows::process::CommandExt;
-                        const CREATE_NO_WINDOW: u32 = 0x08000000;
-                        let app_exe = format!("{}.exe", crate::get_app_name());
-                        let pid_filter = format!("PID ne {}", std::process::id());
-                        let _ = std::process::Command::new("taskkill")
-                            .args(["/F", "/IM", &app_exe, "/FI", &pid_filter])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .status();
-                        *control_flow = ControlFlow::Exit;
-                        return;
+                    {
+                        if !crate::platform::windows::stop_and_exit_app() {
+                            *control_flow = ControlFlow::Exit;
+                            return;
+                        }
                     }
+                    #[cfg(not(windows))]
                     if !crate::platform::uninstall_service(false, false) {
                         *control_flow = ControlFlow::Exit;
                     }

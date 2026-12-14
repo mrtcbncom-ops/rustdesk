@@ -14,6 +14,7 @@ import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/utils/macos_permission_helper.dart';
 import 'package:flutter_hbb/utils/metdesk_policy.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
@@ -623,18 +624,31 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     Get.put<RxBool>(svcStopped, tag: 'stop-service');
     rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
-    if (isMacOS && bind.mainGetLocalOption(key: 'permissions-setup-done') != 'Y') {
+    if (isMacOS) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Future.delayed(const Duration(milliseconds: 700), () {
+        Future.delayed(const Duration(milliseconds: 700), () async {
           if (!mounted) return;
           final isOutgoingOnly = bind.isOutgoingOnly();
-          final allOk = (isOutgoingOnly ||
-                  bind.mainIsCanScreenRecording(prompt: false)) &&
-              (isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false)) &&
-              bind.mainIsCanInputMonitoring(prompt: false);
+          final screenOk =
+              isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false);
+          final accOk =
+              isOutgoingOnly || bind.mainIsProcessTrusted(prompt: false);
+          final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
+          final allOk = screenOk && accOk && inputOk;
+          final setupDone =
+              bind.mainGetLocalOption(key: 'permissions-setup-done') == 'Y';
           if (allOk) {
             bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'Y');
-          } else {
+          } else if (setupDone && !screenOk) {
+            // Permissions were previously configured, so a missing Screen Recording
+            // grant indicates a stale TCC entry (e.g. after an update). Auto-repair it.
+            final repaired =
+                await MacOSPermissionHelper.autoRepairScreenRecordingIfNeeded();
+            if (mounted) {
+              watchIsCanScreenRecording = true;
+              _showUnifiedPermissionsDialog(autoRepaired: repaired);
+            }
+          } else if (!setupDone) {
             _showUnifiedPermissionsDialog();
           }
         });
@@ -1419,14 +1433,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
-      final setupDone =
-          bind.mainGetLocalOption(key: 'permissions-setup-done') == 'Y';
       final missingScreen =
           !(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false));
       final missingAcc =
           !isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false);
       final missingInput = !bind.mainIsCanInputMonitoring(prompt: false);
-      if (!setupDone && (missingScreen || missingAcc || missingInput)) {
+      if (missingScreen || missingAcc || missingInput) {
         return _compactActionPill(
           pal: pal,
           icon: Icons.verified_user_rounded,
@@ -2763,11 +2775,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  void _showUnifiedPermissionsDialog() {
+  void _showUnifiedPermissionsDialog({bool autoRepaired = false}) {
     if (!isMacOS || !mounted) return;
     final isOutgoingOnly = bind.isOutgoingOnly();
     final pal = _ConsolePalette.of(context);
     bool micGranted = false;
+    bool didRepair = autoRepaired;
     osxCanRecordAudio().then((s) {
       micGranted = s == PermissionAuthorizeType.authorized;
     });
@@ -2844,8 +2857,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      translate(
-                          'Grant all permissions once to prevent connection resets and enable remote control.'),
+                      didRepair
+                          ? translate(
+                              'Screen Recording permission was refreshed. Enable MetDesk in System Settings, then click Restart MetDesk.')
+                          : translate(
+                              'Grant all permissions once to prevent connection resets and enable remote control.'),
                       style: Theme.of(ctx).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 14),
@@ -2883,14 +2899,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               actions: [
                 TextButton(
                   onPressed: () async {
-                    try {
-                      await Process.run(
-                          'tccutil', ['reset', 'All', 'com.metsim.metdesk']);
+                    final ok = await MacOSPermissionHelper.repairPermissions(
+                      resetAll: false,
+                      openSettings: true,
+                    );
+                    if (ok) {
+                      didRepair = true;
+                      watchIsCanScreenRecording = true;
                       showToast(translate('Permissions reset'));
-                    } catch (_) {}
+                    }
                     setDialogState(() {});
                   },
-                  child: Text(translate('Reset Permissions')),
+                  child: Text(translate('Fix Screen Permission')),
+                ),
+                TextButton(
+                  onPressed: () => MacOSPermissionHelper.restartMetDesk(),
+                  child: Text(translate('Restart MetDesk')),
                 ),
                 TextButton(
                   onPressed: () async {

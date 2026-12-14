@@ -9,6 +9,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
+import 'package:flutter_hbb/utils/macos_permission_helper.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:get/get.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
@@ -163,6 +164,12 @@ class ConnectionManagerState extends State<ConnectionManager>
   void initState() {
     gFFI.serverModel.updateClientState();
     WidgetsBinding.instance.addObserver(this);
+    if (isMacOS && !bind.mainIsCanScreenRecording(prompt: false)) {
+      Future.microtask(() async {
+        await MacOSPermissionHelper.autoRepairScreenRecordingIfNeeded();
+        if (mounted) setState(() {});
+      });
+    }
     super.initState();
   }
 
@@ -361,6 +368,10 @@ class ConnectionManagerState extends State<ConnectionManager>
 }
 
 Widget buildConnectionCard(Client client) {
+  final showMacScreenWarn = isMacOS &&
+      client.type_() == ClientType.remote &&
+      !client.disconnected &&
+      !bind.mainIsCanScreenRecording(prompt: false);
   return Consumer<ServerModel>(
     builder: (context, value, child) => Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -368,6 +379,72 @@ Widget buildConnectionCard(Client client) {
       key: ValueKey(client.id),
       children: [
         _CmHeader(client: client),
+        if (showMacScreenWarn)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 4.0),
+            padding: const EdgeInsets.all(8.0),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF59E0B).withOpacity(0.14),
+              borderRadius: BorderRadius.circular(10.0),
+              border: Border.all(
+                  color: const Color(0xFFF59E0B).withOpacity(0.55)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded,
+                        color: Color(0xFFF59E0B), size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        translate('Screen Recording permission issue detected'),
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 4),
+                          minimumSize: const Size(0, 26),
+                        ),
+                        onPressed: () =>
+                            MacOSPermissionHelper.repairPermissions(
+                          resetAll: false,
+                          openSettings: true,
+                        ),
+                        child: Text(translate('Fix Screen Permission'),
+                            style: const TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 4),
+                          minimumSize: const Size(0, 26),
+                        ),
+                        onPressed: () =>
+                            MacOSPermissionHelper.restartMetDesk(),
+                        child: Text(translate('Restart MetDesk'),
+                            style: const TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
                 client.type_() == ClientType.terminal ||

@@ -173,21 +173,19 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     }
   }
 
-  Widget _buildLanguagePill(String code, String label, bool selected) {
+  Widget _buildLanguagePill(
+      BuildContext ctx, String code, String label, bool selected) {
+    final primary = Theme.of(ctx).colorScheme.primary;
     return InkWell(
       borderRadius: BorderRadius.circular(999),
       onTap: btnEnabled.value ? () => _setInstallLanguage(code) : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: selected
-              ? Theme.of(context).colorScheme.primary
-              : Colors.transparent,
+          color: selected ? primary : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected
-                ? Theme.of(context).colorScheme.primary
-                : Colors.grey.withOpacity(0.5),
+            color: selected ? primary : Colors.grey.withOpacity(0.5),
           ),
         ),
         child: Text(
@@ -224,9 +222,11 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                     children: [
                       const Icon(Icons.language_rounded, size: 18),
                       const SizedBox(width: 8),
-                      _buildLanguagePill('tr', 'Türkçe', curLang == 'tr'),
+                      _buildLanguagePill(
+                          context, 'tr', 'Türkçe', curLang == 'tr'),
                       const SizedBox(width: 6),
-                      _buildLanguagePill('en', 'English', curLang == 'en'),
+                      _buildLanguagePill(
+                          context, 'en', 'English', curLang == 'en'),
                     ],
                   ),
                 ],

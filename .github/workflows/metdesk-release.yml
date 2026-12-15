@@ -19,4 +19,4 @@ jobs:
       upload-artifact: true
       upload-tag: "nightly"
       fast-metdesk-only: true
-      include-ios: ${{ inputs.include-ios || false }}
+      include-ios: ${{ inputs.include-ios == true }}

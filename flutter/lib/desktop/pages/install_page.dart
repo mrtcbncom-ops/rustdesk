@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/install_directory_confirmation.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -153,18 +154,83 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     );
   }
 
+  String get _currentLang {
+    final v = bind.mainGetLocalOption(key: kCommConfKeyLang);
+    if (v == 'tr' || v == 'en') return v;
+    final sys = WidgetsBinding.instance.platformDispatcher.locale.languageCode
+        .toLowerCase();
+    return sys == 'tr' ? 'tr' : 'en';
+  }
+
+  Future<void> _setInstallLanguage(String lang) async {
+    await bind.mainSetLocalOption(key: kCommConfKeyLang, value: lang);
+    if (!isWeb) {
+      bind.mainChangeLanguage(lang: lang);
+      await reloadAllWindows();
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Widget _buildLanguagePill(String code, String label, bool selected) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: btnEnabled.value ? () => _setInstallLanguage(code) : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? Theme.of(context).colorScheme.primary
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : Colors.grey.withOpacity(0.5),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : null,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final double em = 13;
     final isDarkTheme = MyTheme.currentThemeMode() == ThemeMode.dark;
+    final curLang = _currentLang;
     return Scaffold(
         backgroundColor: null,
         body: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(translate('Installation'),
-                  style: Theme.of(context).textTheme.headlineMedium),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(translate('Installation'),
+                      style: Theme.of(context).textTheme.headlineMedium),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.language_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      _buildLanguagePill('tr', 'Türkçe', curLang == 'tr'),
+                      const SizedBox(width: 6),
+                      _buildLanguagePill('en', 'English', curLang == 'en'),
+                    ],
+                  ),
+                ],
+              ),
               Table(
                 columnWidths: const {
                   0: IntrinsicColumnWidth(),

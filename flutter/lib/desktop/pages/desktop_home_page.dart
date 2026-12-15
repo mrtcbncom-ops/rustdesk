@@ -1113,6 +1113,51 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  String get _currentSetupLang {
+    final v = bind.mainGetLocalOption(key: kCommConfKeyLang);
+    if (v == 'tr' || v == 'en') return v;
+    final sys = WidgetsBinding.instance.platformDispatcher.locale.languageCode
+        .toLowerCase();
+    return sys == 'tr' ? 'tr' : 'en';
+  }
+
+  Future<void> _switchSetupLanguage(String lang) async {
+    await bind.mainSetLocalOption(key: kCommConfKeyLang, value: lang);
+    if (!isWeb) {
+      bind.mainChangeLanguage(lang: lang);
+      await reloadAllWindows();
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Widget _buildSetupLangChip(
+      _ConsolePalette pal, String code, String label, bool selected) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => _switchSetupLanguage(code),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? pal.accent : pal.recess,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? pal.accent : pal.steel.withOpacity(0.35),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : pal.textPrimary,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMandatorySetupOverlay(_ConsolePalette pal) {
     final installed = bind.mainIsInstalled();
     final daemonOk = installed &&
@@ -1259,9 +1304,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
               ],
             ),
-            child: Column(
+                child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Icon(Icons.language_rounded, size: 16, color: pal.steel),
+                    const SizedBox(width: 6),
+                    _buildSetupLangChip(
+                        pal, 'tr', 'Türkçe', _currentSetupLang == 'tr'),
+                    const SizedBox(width: 6),
+                    _buildSetupLangChip(
+                        pal, 'en', 'English', _currentSetupLang == 'en'),
+                  ],
+                ),
+                const SizedBox(height: 6),
                 Container(
                   width: 56,
                   height: 56,

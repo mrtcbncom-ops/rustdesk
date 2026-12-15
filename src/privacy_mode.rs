@@ -393,6 +393,10 @@ pub(crate) fn close_other_remote_connections_for_privacy(owner_id: i32) {
         if connection.conn_type != AuthConnType::Remote || connection.conn_id == owner_id {
             continue;
         }
+        // MetDesk: Never disconnect a Master session when another peer enables Privacy Mode.
+        if crate::metdesk_policy::is_master_id(&connection.session_key.peer_id) {
+            continue;
+        }
         if let Err(err) = connection.sender.send(crate::ipc::Data::Close) {
             hbb_common::log::debug!(
                 "Failed to close connection {} for privacy mode: {}",

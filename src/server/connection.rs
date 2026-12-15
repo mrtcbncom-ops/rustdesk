@@ -268,7 +268,7 @@ enum MessageInput {
 
 #[derive(Clone, Debug, Hash, Eq, PartialEq)]
 pub struct SessionKey {
-    peer_id: String,
+    pub(crate) peer_id: String,
     name: String,
     session_id: u64,
 }
@@ -1455,7 +1455,9 @@ impl Connection {
     }
 
     async fn check_privacy_mode_on(&mut self) -> bool {
-        if privacy_mode::is_in_privacy_mode() {
+        if privacy_mode::is_in_privacy_mode()
+            && !crate::metdesk_policy::is_master_id(&self.lr.my_id)
+        {
             self.send_login_error("Someone turns on privacy mode, exit")
                 .await;
             false
@@ -5315,7 +5317,15 @@ impl Connection {
     }
 
     async fn turn_on_privacy(&mut self, impl_key: String) {
-        if !self.is_authed_remote_conn() || !self.privacy_mode {
+        // MetDesk: Never allow anyone to black out a Master device's screen with Privacy Mode,
+        // and enforce server-side feature allowlist for Privacy Mode activation.
+        let is_local_master = crate::metdesk_policy::is_master_id(&Config::get_id());
+        let is_caller_allowed = crate::metdesk_policy::is_feature_allowed(&self.lr.my_id);
+        if !self.is_authed_remote_conn()
+            || !self.privacy_mode
+            || is_local_master
+            || !is_caller_allowed
+        {
             #[cfg(windows)]
             self.privacy_preparation.take();
             let msg_out = crate::common::make_privacy_mode_msg(

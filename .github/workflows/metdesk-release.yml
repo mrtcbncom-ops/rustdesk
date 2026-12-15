@@ -1,4 +1,4 @@
-name: MetDesk Release Build (Windows x64 + macOS)
+name: MetDesk Release Build (Windows x64 + macOS + iOS)
 
 on:
   workflow_dispatch:
@@ -14,3 +14,4 @@ jobs:
       upload-artifact: true
       upload-tag: "nightly"
       fast-metdesk-only: true
+      include-ios: true

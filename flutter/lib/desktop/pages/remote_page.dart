@@ -1565,6 +1565,20 @@ class _CtrlMouseSpotlightOverlayState
     openMonitorInTheSameTab(displayIdx, widget.ffi, pi, updateCursorPos: false);
   }
 
+  bool _switchConnectionTabShortcut(int delta) {
+    if (!mounted || !Get.isRegistered<DesktopTabController>()) return false;
+    final tc = Get.find<DesktopTabController>();
+    final tabs = tc.state.value.tabs;
+    if (tabs.length < 2) return false;
+    final selected = tc.state.value.selected;
+    if (selected < 0 || selected >= tabs.length) return false;
+    // Only the currently focused tab handles the shortcut so we don't jump twice.
+    if (tabs[selected].key != widget.id) return false;
+    final next = (selected + delta + tabs.length) % tabs.length;
+    tc.jumpTo(next);
+    return true;
+  }
+
   int? _physicalDigitToMonitorIndex(PhysicalKeyboardKey key) {
     if (key == PhysicalKeyboardKey.digit1 || key == PhysicalKeyboardKey.numpad1) {
       return 0;
@@ -1602,6 +1616,30 @@ class _CtrlMouseSpotlightOverlayState
       final isAlt = HardwareKeyboard.instance.isAltPressed;
       final isShift = HardwareKeyboard.instance.isShiftPressed;
       final isMeta = HardwareKeyboard.instance.isMetaPressed;
+
+      // MetDesk: Ctrl+Tab / Ctrl+Shift+Tab or Cmd+Option+Left/Right (macOS) /
+      // Ctrl+Alt+Left/Right switches between open remote connections even in fullscreen.
+      if (isCtrl &&
+          !isAlt &&
+          !isMeta &&
+          (event.logicalKey == LogicalKeyboardKey.tab ||
+              event.physicalKey == PhysicalKeyboardKey.tab)) {
+        if (_switchConnectionTabShortcut(isShift ? -1 : 1)) {
+          return true;
+        }
+      }
+      final switchArrowMod =
+          (isMacOS && isMeta && isAlt && !isCtrl && !isShift) ||
+              (!isMacOS && isCtrl && isAlt && !isMeta && !isShift);
+      if (switchArrowMod) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
+            event.physicalKey == PhysicalKeyboardKey.arrowRight) {
+          if (_switchConnectionTabShortcut(1)) return true;
+        } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+            event.physicalKey == PhysicalKeyboardKey.arrowLeft) {
+          if (_switchConnectionTabShortcut(-1)) return true;
+        }
+      }
 
       // MetDesk: Ctrl+K toggles Privacy Mode ON/OFF
       if (isCtrl &&

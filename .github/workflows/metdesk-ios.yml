@@ -7,7 +7,7 @@ env:
   FLUTTER_VERSION: "3.24.5"
   RUST_VERSION: "1.75"
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
-  VERSION: "1.6.1"
+  VERSION: "1.6.3"
 
 jobs:
   generate-bridge:
@@ -15,7 +15,7 @@ jobs:
 
   build-metdesk-ios:
     name: Build MetDesk iOS IPA
-    runs-on: macos-26-intel
+    runs-on: macos-15
     needs: [generate-bridge]
     steps:
       - name: Install dependencies

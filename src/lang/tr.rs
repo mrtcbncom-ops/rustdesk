@@ -983,5 +983,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Required for reliable keyboard shortcuts and modifier keys.", "Klavye kısayollarının ve özel tuşların sorunsuz çalışması için gereklidir."),
         ("Required Permissions & Admin Setup", "Zorunlu İzinler ve Yönetici Kurulumu"),
         ("All required permissions and administrator service access must be enabled before MetDesk can be used.", "MetDesk'i kullanmadan önce tüm zorunlu izinlerin ve yönetici servis yetkisinin verilmesi gerekir."),
+        ("Switch connection", "Bağlantı değiştir"),
+        ("Previous connection", "Önceki bağlantı"),
+        ("Next connection", "Sonraki bağlantı"),
     ].iter().cloned().collect();
 }

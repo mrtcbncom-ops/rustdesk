@@ -23,6 +23,7 @@ import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
 import '../../utils/metdesk_policy.dart';
 import './popup_menu.dart';
+import './tabbar_widget.dart';
 import './kb_layout_type_chooser.dart';
 import '../pages/conference_page.dart';
 import 'package:flutter_hbb/utils/scale.dart';
@@ -810,6 +811,10 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
     final List<Widget> toolbarItems = [];
     toolbarItems.add(_PinMenu(state: widget.state));
+    toolbarItems.add(_SessionSwitcherMenu(
+      currentId: widget.id,
+      isHorizontal: isHorizontal,
+    ));
     toolbarItems.add(Obx(() {
       final privacyModeState = PrivacyModeState.find(widget.id);
       if ((privacyModeState.isEmpty ||
@@ -1032,6 +1037,172 @@ class _PinMenu extends StatelessWidget {
             : _ToolbarTheme.hoverInactiveColor,
       ),
     );
+  }
+}
+
+/// MetDesk: allows switching between multiple connected remote sessions directly
+/// from the floating toolbar (especially when in fullscreen and the window tab bar is hidden).
+class _SessionSwitcherMenu extends StatelessWidget {
+  final String currentId;
+  final bool isHorizontal;
+
+  const _SessionSwitcherMenu({
+    Key? key,
+    required this.currentId,
+    required this.isHorizontal,
+  }) : super(key: key);
+
+  String _displayName(TabInfo tab) {
+    try {
+      final alias = bind.mainGetPeerOptionSync(id: tab.key, key: 'alias').trim();
+      if (alias.isNotEmpty) return alias;
+    } catch (_) {}
+    return tab.label;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Get.isRegistered<DesktopTabController>()) {
+      return const Offstage();
+    }
+    final tabController = Get.find<DesktopTabController>();
+    return Obx(() {
+      final tabs = tabController.state.value.tabs;
+      if (tabs.length < 2) {
+        return const Offstage();
+      }
+      final selected =
+          tabController.state.value.selected.clamp(0, tabs.length - 1);
+      final currentTab = tabs[selected];
+      final currentTitle = _displayName(currentTab);
+
+      void jumpRelative(int delta) {
+        final next = (selected + delta + tabs.length) % tabs.length;
+        tabController.jumpTo(next);
+      }
+
+      final menuButton = PopupMenuButton<int>(
+        tooltip: translate('Switch connection'),
+        onSelected: (index) => tabController.jumpTo(index),
+        itemBuilder: (ctx) => List.generate(tabs.length, (i) {
+          final tab = tabs[i];
+          final isCurrent = i == selected;
+          final title = _displayName(tab);
+          final subtitle = title != tab.key ? ' (${tab.key})' : '';
+          return PopupMenuItem<int>(
+            value: i,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCurrent
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.desktop_windows_outlined,
+                  size: 16,
+                  color: isCurrent ? const Color(0xFF22C55E) : null,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '${i + 1}. $title$subtitle',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight:
+                          isCurrent ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isHorizontal ? 8 : 4,
+            vertical: 3,
+          ),
+          decoration: BoxDecoration(
+            color: _ToolbarTheme.blueColor.withOpacity(0.14),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: _ToolbarTheme.blueColor.withOpacity(0.45),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.swap_horiz_rounded,
+                size: 15,
+                color: _ToolbarTheme.blueColor,
+              ),
+              if (isHorizontal) ...[
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 110),
+                  child: Text(
+                    '${selected + 1}/${tabs.length} · $currentTitle',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: _ToolbarTheme.blueColor,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+
+      if (!isHorizontal) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: menuButton,
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Tooltip(
+              message: translate('Previous connection'),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => jumpRelative(-1),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(
+                    Icons.chevron_left_rounded,
+                    size: 18,
+                    color: _ToolbarTheme.blueColor,
+                  ),
+                ),
+              ),
+            ),
+            menuButton,
+            Tooltip(
+              message: translate('Next connection'),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => jumpRelative(1),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: _ToolbarTheme.blueColor,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
   }
 }
 

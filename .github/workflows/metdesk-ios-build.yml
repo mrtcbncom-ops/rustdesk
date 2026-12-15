@@ -15,10 +15,12 @@ jobs:
 
   build-metdesk-ios:
     name: Build MetDesk iOS IPA
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     needs: [generate-bridge]
     steps:
       - name: Install dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           brew install nasm yasm
 

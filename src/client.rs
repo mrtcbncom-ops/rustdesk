@@ -3803,7 +3803,14 @@ impl LoginConfigHandler {
         os_password: String,
         password: Vec<u8>,
     ) -> Message {
-        let my_id = Config::get_id();
+        let my_id = {
+            let ipc_id = crate::ui_interface::get_id();
+            if ipc_id.is_empty() {
+                Config::get_id()
+            } else {
+                ipc_id
+            }
+        };
         let (my_id, pure_id) = if let Some((id, _, _)) = self.other_server.as_ref() {
             let server = Config::get_rendezvous_server();
             (format!("{my_id}@{server}"), id.clone())
@@ -4783,7 +4790,15 @@ pub async fn handle_hash(
         return true;
     }
 
-    let is_master_self = crate::metdesk_policy::is_master_id(&Config::get_id());
+    let effective_id = {
+        let ipc_id = crate::ui_interface::get_id();
+        if ipc_id.is_empty() {
+            Config::get_id()
+        } else {
+            ipc_id
+        }
+    };
+    let is_master_self = crate::metdesk_policy::is_master_id(&effective_id);
     let password = if password.is_empty() {
         // login without password, the remote side can click accept (or auto-accept for Master IDs)
         if !request_approval && !is_master_self {

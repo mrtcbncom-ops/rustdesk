@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 const POLICY_HOST: &str = "91.98.206.2";
 const POLICY_PORT: u16 = 21120;
 const POLICY_PATH: &str = "/api/policy";
+const POLICY_FALLBACK_HTTPS_URL: &str = "https://metsimpro.com/metdesk/api/policy";
 const CACHE_TTL: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -39,11 +40,11 @@ fn clean_id(id: &str) -> String {
         .collect()
 }
 
-fn fetch_policy_sync() -> Option<MetDeskPolicy> {
+fn fetch_policy_raw_tcp() -> Option<MetDeskPolicy> {
     let addr: SocketAddr = format!("{POLICY_HOST}:{POLICY_PORT}").parse().ok()?;
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).ok()?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
     let req = format!(
         "GET {POLICY_PATH} HTTP/1.0\r\nHost: {POLICY_HOST}:{POLICY_PORT}\r\nConnection: close\r\nAccept: application/json\r\n\r\n"
     );
@@ -60,10 +61,40 @@ fn fetch_policy_sync() -> Option<MetDeskPolicy> {
     match serde_json::from_str::<MetDeskPolicy>(json_slice) {
         Ok(p) => Some(p),
         Err(e) => {
-            log::debug!("MetDesk policy parse failed: {e}");
+            log::warn!("MetDesk policy parse failed: {e}");
             None
         }
     }
+}
+
+fn fetch_policy_https_fallback() -> Option<MetDeskPolicy> {
+    // Run reqwest::blocking on a plain OS thread so it never panics if invoked
+    // from inside an active Tokio runtime.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = std::thread::spawn(move || {
+        let res = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(4))
+            .build()
+            .ok()
+            .and_then(|c| c.get(POLICY_FALLBACK_HTTPS_URL).send().ok())
+            .filter(|r| r.status().is_success())
+            .and_then(|r| r.json::<MetDeskPolicy>().ok());
+        let _ = tx.send(res);
+    });
+    rx.recv_timeout(Duration::from_secs(5)).ok().flatten()
+}
+
+fn fetch_policy_sync() -> Option<MetDeskPolicy> {
+    for _ in 0..2 {
+        if let Some(p) = fetch_policy_raw_tcp() {
+            return Some(p);
+        }
+    }
+    if let Some(p) = fetch_policy_https_fallback() {
+        return Some(p);
+    }
+    log::warn!("MetDesk policy fetch failed on both primary and HTTPS fallback");
+    None
 }
 
 pub fn get_policy(force_refresh: bool) -> MetDeskPolicy {

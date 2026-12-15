@@ -13,6 +13,7 @@ class MetDeskPolicyService {
   static final MetDeskPolicyService instance = MetDeskPolicyService._();
 
   static const String policyUrl = 'http://91.98.206.2:21120/api/policy';
+  static const String fallbackPolicyUrl = 'https://metsimpro.com/metdesk/api/policy';
   static const String adminPanelUrl = 'http://91.98.206.2:21120/admin';
   static const String currentVersion = '1.6.3';
 
@@ -92,44 +93,49 @@ class MetDeskPolicyService {
   Future<void> refreshNow() async {
     await refreshLocalId();
     if (isWeb) return;
-    HttpClient? client;
-    try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-      final req = await client.getUrl(Uri.parse(policyUrl));
-      req.headers.set('Accept', 'application/json');
-      final res = await req.close().timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final body = await res.transform(utf8.decoder).join();
-        final data = jsonDecode(body) as Map<String, dynamic>;
-        minVersion.value = (data['min_version'] ?? '1.6.3').toString().trim();
-        latestVersion.value =
-            (data['latest_version'] ?? currentVersion).toString().trim();
-        downloadWindows.value = (data['download_windows'] ?? '').toString().trim();
-        downloadMacos.value = (data['download_macos'] ?? '').toString().trim();
+    for (final url in [policyUrl, fallbackPolicyUrl]) {
+      HttpClient? client;
+      try {
+        client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+        final req = await client.getUrl(Uri.parse(url));
+        req.headers.set('Accept', 'application/json');
+        final res = await req.close().timeout(const Duration(seconds: 5));
+        if (res.statusCode == 200) {
+          final body = await res.transform(utf8.decoder).join();
+          final data = jsonDecode(body) as Map<String, dynamic>;
+          minVersion.value = (data['min_version'] ?? '1.6.3').toString().trim();
+          latestVersion.value =
+              (data['latest_version'] ?? currentVersion).toString().trim();
+          downloadWindows.value =
+              (data['download_windows'] ?? '').toString().trim();
+          downloadMacos.value =
+              (data['download_macos'] ?? '').toString().trim();
 
-        final allowed = <String>{};
-        if (data['feature_allowed_ids'] is List) {
-          for (final item in data['feature_allowed_ids']) {
-            final cid = cleanId(item.toString());
-            if (cid.isNotEmpty) allowed.add(cid);
+          final allowed = <String>{};
+          if (data['feature_allowed_ids'] is List) {
+            for (final item in data['feature_allowed_ids']) {
+              final cid = cleanId(item.toString());
+              if (cid.isNotEmpty) allowed.add(cid);
+            }
           }
-        }
-        featureAllowedIds.assignAll(allowed);
+          featureAllowedIds.assignAll(allowed);
 
-        final masters = <String>{};
-        if (data['master_ids'] is List) {
-          for (final item in data['master_ids']) {
-            final cid = cleanId(item.toString());
-            if (cid.isNotEmpty) masters.add(cid);
+          final masters = <String>{};
+          if (data['master_ids'] is List) {
+            for (final item in data['master_ids']) {
+              final cid = cleanId(item.toString());
+              if (cid.isNotEmpty) masters.add(cid);
+            }
           }
+          masterIds.assignAll(masters);
+          loaded.value = true;
+          return;
         }
-        masterIds.assignAll(masters);
-        loaded.value = true;
+      } catch (e) {
+        debugPrint('[MetDeskPolicy] fetch failed ($url): $e');
+      } finally {
+        client?.close();
       }
-    } catch (e) {
-      debugPrint('[MetDeskPolicy] fetch failed: $e');
-    } finally {
-      client?.close();
     }
   }
 

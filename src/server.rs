@@ -907,6 +907,10 @@ async fn sync_and_watch_config_dir(sync_done_tx: Option<tokio::sync::oneshot::Se
                                             }
                                         }
                                         log::info!("sync config from root");
+                                        #[cfg(any(windows, target_os = "macos"))]
+                                        if Config::get_option("stop-service") == "Y" {
+                                            Config::set_option("stop-service".into(), "".into());
+                                        }
                                     } else {
                                         // only on macos, because this issue was only reproduced on macos
                                         #[cfg(target_os = "macos")]

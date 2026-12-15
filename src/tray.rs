@@ -70,9 +70,9 @@ fn make_tray() -> hbb_common::ResultType<()> {
     // The tray icon is only shown when the service is running, so we don't need to check
     // the `stop-service` option here.
     let quit_i = if !hide_stop_service {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let label = translate("Exit".to_owned());
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         let label = translate("Stop service".to_owned());
         Some(MenuItem::new(label, true, None))
     } else {
@@ -216,7 +216,14 @@ fn make_tray() -> hbb_common::ResultType<()> {
                             return;
                         }
                     }
-                    #[cfg(not(windows))]
+                    #[cfg(target_os = "macos")]
+                    {
+                        if !crate::platform::macos::stop_and_exit_app() {
+                            *control_flow = ControlFlow::Exit;
+                            return;
+                        }
+                    }
+                    #[cfg(not(any(windows, target_os = "macos")))]
                     if !crate::platform::uninstall_service(false, false) {
                         *control_flow = ControlFlow::Exit;
                     }

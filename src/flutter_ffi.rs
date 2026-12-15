@@ -2801,6 +2801,22 @@ pub fn main_get_common(key: String) -> String {
         return ui_interface::is_permanent_password_set().to_string();
     } else if key == "local-permanent-password-set" {
         return ui_interface::is_local_permanent_password_set().to_string();
+    } else if key == "is-service-running" {
+        #[cfg(target_os = "windows")]
+        {
+            return (crate::platform::windows::is_self_service_running()
+                && config::Config::get_option("stop-service") != "Y")
+                .to_string();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            return (crate::platform::macos::is_installed_daemon(false)
+                && crate::check_process("--server", false)
+                && config::Config::get_option("stop-service") != "Y")
+                .to_string();
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        return true.to_string();
     } else {
         if key.starts_with("download-data-") {
             let id = key.replace("download-data-", "");
@@ -2869,6 +2885,15 @@ fn verified_update_artifact_for_release_page_url(
 }
 
 pub fn main_set_common(_key: String, _value: String) {
+    if _key == "ensure-service-running" {
+        #[cfg(target_os = "windows")]
+        std::thread::spawn(|| {
+            let _ = crate::platform::windows::start_existing_service_or_install();
+        });
+        #[cfg(target_os = "macos")]
+        crate::platform::macos::ensure_service_installed_and_running();
+        return;
+    }
     #[cfg(target_os = "windows")]
     if _key == "install-printer" && crate::platform::is_win_10_or_greater() {
         std::thread::spawn(move || {

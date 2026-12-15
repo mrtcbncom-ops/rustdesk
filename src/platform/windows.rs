@@ -552,6 +552,9 @@ fn service_main(arguments: Vec<OsString>) {
 }
 
 pub fn start_os_service() {
+    if Config::get_option("stop-service") == "Y" {
+        Config::set_option("stop-service".into(), "".into());
+    }
     if let Err(e) =
         windows_service::service_dispatcher::start(crate::get_app_name(), ffi_service_main)
     {
@@ -3524,6 +3527,55 @@ pub fn stop_and_exit_app() -> bool {
     std::process::exit(0);
 }
 
+/// Ensures the installed Windows service is configured for auto-start and running.
+/// If the service exists but was stopped (e.g. after tray exit), starts it; if the
+/// service was previously deleted, recreates it via `install_service()`.
+pub fn start_existing_service_or_install() -> bool {
+    if Config::get_option("stop-service") == "Y" {
+        Config::set_option("stop-service".into(), "".into());
+    }
+    crate::ipc::set_option("stop-service", "");
+    if !is_installed() {
+        return false;
+    }
+    if is_self_service_running() {
+        return true;
+    }
+    if is_installed_daemon() {
+        let app_name = crate::get_app_name();
+        let _ = std::process::Command::new("sc")
+            .args(["start", &app_name])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        if is_self_service_running() {
+            return true;
+        }
+        let cmds = format!(
+            "chcp 65001\r\nsc config {app_name} start= auto\r\nsc start {app_name}\r\n"
+        );
+        if let Err(err) = run_cmds(cmds, false, "start") {
+            log::debug!("Starting Windows service cancelled or failed: {err}");
+            return false;
+        }
+        return is_self_service_running();
+    }
+    let _ = install_service();
+    is_self_service_running()
+}
+
+/// Automatically restarts a stopped installed Windows service when the user
+/// reopens MetDesk (for example after closing from the system tray).
+pub fn ensure_service_running_on_launch() {
+    if config::is_outgoing_only() {
+        return;
+    }
+    if is_installed() && is_installed_daemon() && !is_self_service_running() {
+        std::thread::spawn(|| {
+            let _ = start_existing_service_or_install();
+        });
+    }
+}
+
 fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallCommands> {
     let app_name = crate::get_app_name();
     for value in [path, exe] {
@@ -3746,9 +3798,12 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
 
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
     let restore_service_cmd = if is_service_running {
-        format!("sc start {}", &app_name)
+        format!(
+            "sc config {} start= auto\r\nsc start {}",
+            &app_name, &app_name
+        )
     } else {
-        "".to_owned()
+        get_create_service(&exe)
     };
 
     // No need to check the install option here, `is_rd_printer_installed` rarely fails.

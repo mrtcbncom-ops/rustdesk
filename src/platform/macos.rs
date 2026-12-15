@@ -333,10 +333,23 @@ pub fn is_installed_daemon(prompt: bool) -> bool {
                 log::info!("Agent file {} installed: {}", agent_plist_file, installed);
                 if installed {
                     log::info!("launch server");
-                    std::process::Command::new("launchctl")
-                        .args(&["load", "-w", &agent_plist_file])
+                    if hbb_common::config::Config::get_option("stop-service") == "Y" {
+                        hbb_common::config::Config::set_option("stop-service".into(), "".into());
+                    }
+                    crate::ipc::set_option("stop-service", "");
+                    let uid = unsafe { hbb_common::libc::getuid() };
+                    let domain = format!("gui/{uid}");
+                    let bootstrapped = std::process::Command::new("launchctl")
+                        .args(["bootstrap", &domain, &agent_plist_file])
                         .status()
-                        .ok();
+                        .map(|s| s.success())
+                        .unwrap_or(false);
+                    if !bootstrapped {
+                        std::process::Command::new("launchctl")
+                            .args(["load", "-w", &agent_plist_file])
+                            .status()
+                            .ok();
+                    }
                 }
             }
         }
@@ -917,6 +930,11 @@ pub fn lock_screen() {
 /// silent auto-update thread.
 pub fn start_os_service() {
     log::info!("Username: {}", crate::username());
+    // Clear any stale `stop-service = 'Y'` in root's config so `--server` never
+    // inherits a stuck stopped state during `sync config from root`.
+    if hbb_common::config::Config::get_option("stop-service") == "Y" {
+        hbb_common::config::Config::set_option("stop-service".into(), "".into());
+    }
     // Silent auto-update — runs as root via LaunchDaemon, no osascript dialog needed
     crate::updater::start_auto_update_macos();
     if let Err(err) = crate::ipc::start("_service") {
@@ -991,6 +1009,9 @@ pub fn block_input(_v: bool) -> (bool, String) {
 }
 
 pub fn ensure_default_autostart() {
+    if hbb_common::config::Config::get_option("stop-service") == "Y" {
+        hbb_common::config::Config::set_option("stop-service".into(), "".into());
+    }
     let Some(home) = std::env::var_os("HOME") else {
         return;
     };
@@ -1045,6 +1066,86 @@ pub fn is_installed() -> bool {
             .starts_with(&format!("/Applications/{}.app", crate::get_app_name()));
     }
     false
+}
+
+/// Cleanly exits the macOS MetDesk UI and background `--server` from the menu bar
+/// without uninstalling LaunchDaemon/LaunchAgent plists or persisting `stop-service = 'Y'`.
+pub fn stop_and_exit_app() -> bool {
+    log::info!("Exiting MetDesk cleanly from macOS menu bar...");
+    if hbb_common::config::Config::get_option("stop-service") == "Y" {
+        hbb_common::config::Config::set_option("stop-service".into(), "".into());
+    }
+    crate::ipc::set_option("stop-service", "");
+    let _ = crate::ipc::close_all_instances();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    let agent = format!("{}_server.plist", crate::get_full_name());
+    let agent_plist_file = format!("/Library/LaunchAgents/{}", agent);
+    if std::path::Path::new(&agent_plist_file).exists() {
+        let uid = unsafe { hbb_common::libc::getuid() };
+        let domain = format!("gui/{uid}");
+        let booted_out = Command::new("/bin/launchctl")
+            .args(["bootout", &domain, &agent_plist_file])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !booted_out {
+            // Unload WITHOUT `-w` so launchd still auto-starts on next login/reboot.
+            let _ = Command::new("/bin/launchctl")
+                .args(["unload", &agent_plist_file])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+    std::process::exit(0);
+}
+
+/// Ensures any stale `stop-service = 'Y'` is cleared and reloads the installed
+/// LaunchAgent when the user reopens MetDesk after exiting from the menu bar.
+pub fn ensure_service_running_on_launch() {
+    if hbb_common::config::Config::get_option("stop-service") == "Y" {
+        hbb_common::config::Config::set_option("stop-service".into(), "".into());
+    }
+    crate::ipc::set_option("stop-service", "");
+
+    let agent = format!("{}_server.plist", crate::get_full_name());
+    let agent_plist_file = format!("/Library/LaunchAgents/{}", agent);
+    if std::path::Path::new(&agent_plist_file).exists() && !crate::check_process("--server", false)
+    {
+        let uid = unsafe { hbb_common::libc::getuid() };
+        let domain = format!("gui/{uid}");
+        let bootstrapped = Command::new("/bin/launchctl")
+            .args(["bootstrap", &domain, &agent_plist_file])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !bootstrapped {
+            let _ = Command::new("/bin/launchctl")
+                .args(["load", "-w", &agent_plist_file])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+}
+
+/// Installs the macOS LaunchDaemon/LaunchAgent (prompting admin password once)
+/// if missing, or reloads and clears `stop-service` if already installed.
+pub fn ensure_service_installed_and_running() {
+    if hbb_common::config::Config::get_option("stop-service") == "Y" {
+        hbb_common::config::Config::set_option("stop-service".into(), "".into());
+    }
+    crate::ipc::set_option("stop-service", "");
+    if !is_installed_daemon(false) {
+        let _ = is_installed_daemon(true);
+    } else {
+        ensure_service_running_on_launch();
+    }
 }
 
 pub fn quit_gui() {

@@ -139,6 +139,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   // Console UI state
   bool _isConferenceView = false;
+  bool _setupChecked = false;
+  bool _serviceRunning = true;
+  bool _screenAutoRepaired = false;
+  bool _setupActionBusy = false;
   bool _connectFileTransfer = false;
   String _stationFilter = 'all'; // 'all' | 'favorites' | 'recent' | 'lan'
   bool _copiedIdRecently = false;
@@ -469,6 +473,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       showToast(translate('Update required'));
       return;
     }
+    if (_isMandatorySetupRequired) {
+      showToast(translate('Complete required setup first'));
+      return;
+    }
     final cleaned = rawId.replaceAll(RegExp(r'\s+'), '').trim();
     if (cleaned.isEmpty) {
       showToast(translate('Please enter remote ID'));
@@ -588,6 +596,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         svcStopped.value = v;
         setState(() {});
       }
+      await _refreshMandatorySetupStatus();
       if (watchIsCanScreenRecording) {
         if (bind.mainIsCanScreenRecording(prompt: false)) {
           watchIsCanScreenRecording = false;
@@ -624,6 +633,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     Get.put<RxBool>(svcStopped, tag: 'stop-service');
     rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshMandatorySetupStatus();
+    });
     if (isMacOS) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 700), () async {
@@ -646,10 +658,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 await MacOSPermissionHelper.autoRepairScreenRecordingIfNeeded();
             if (mounted) {
               watchIsCanScreenRecording = true;
-              _showUnifiedPermissionsDialog(autoRepaired: repaired);
+              setState(() {
+                _screenAutoRepaired = repaired;
+              });
             }
-          } else if (!setupDone) {
-            _showUnifiedPermissionsDialog();
           }
         });
       });
@@ -892,6 +904,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ),
                 ),
               ),
+              // Non-dismissible Mandatory First-Run / Missing-Permission Setup Gate
+              Positioned.fill(
+                child: Obx(() {
+                  // Touch svcStopped so Obx rebuilds whenever service stop state changes.
+                  final _ = svcStopped.value;
+                  if (policy.isForceUpdateRequired || !_isMandatorySetupRequired) {
+                    return const IgnorePointer(child: SizedBox.shrink());
+                  }
+                  return _buildMandatorySetupOverlay(pal);
+                }),
+              ),
               // Non-dismissible Force Update Overlay when current version < min_version
               Positioned.fill(
                 child: Obx(() {
@@ -902,6 +925,392 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 }),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _refreshMandatorySetupStatus() async {
+    if (isWeb || bind.isOutgoingOnly()) {
+      if (!_setupChecked && mounted) {
+        setState(() => _setupChecked = true);
+      }
+      return;
+    }
+    try {
+      final running =
+          (await bind.mainGetCommon(key: 'is-service-running')) == 'true';
+      final stopped = await mainGetBoolOption(kOptionStopService);
+      if (isMacOS &&
+          bind.mainIsCanScreenRecording(prompt: false) &&
+          bind.mainIsProcessTrusted(prompt: false) &&
+          bind.mainIsCanInputMonitoring(prompt: false)) {
+        bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'Y');
+      }
+      final changed = !_setupChecked ||
+          _serviceRunning != running ||
+          svcStopped.value != stopped ||
+          _isMandatorySetupRequired;
+      _setupChecked = true;
+      _serviceRunning = running;
+      svcStopped.value = stopped;
+      if (changed && mounted) {
+        setState(() {});
+      }
+    } catch (_) {
+      if (!_setupChecked && mounted) {
+        setState(() => _setupChecked = true);
+      }
+    }
+  }
+
+  bool get _isMandatorySetupRequired {
+    if (isWeb || bind.isOutgoingOnly() || !_setupChecked) return false;
+    if (isWindows) {
+      if (bind.isDisableInstallation()) return false;
+      final installed = bind.mainIsInstalled();
+      final daemonOk = installed &&
+          bind.mainIsInstalledDaemon(prompt: false) &&
+          !svcStopped.value &&
+          _serviceRunning;
+      return !installed || !daemonOk;
+    }
+    if (isMacOS) {
+      final installed = bind.mainIsInstalled();
+      final daemonOk = installed &&
+          bind.mainIsInstalledDaemon(prompt: false) &&
+          !svcStopped.value &&
+          _serviceRunning;
+      final screenOk = bind.mainIsCanScreenRecording(prompt: false);
+      final accOk = bind.mainIsProcessTrusted(prompt: false);
+      final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
+      return !(installed && daemonOk && screenOk && accOk && inputOk);
+    }
+    return false;
+  }
+
+  Future<void> _triggerEnsureService() async {
+    if (_setupActionBusy) return;
+    setState(() => _setupActionBusy = true);
+    try {
+      await bind.mainSetCommon(key: 'ensure-service-running', value: '');
+      await Future.delayed(const Duration(seconds: 2));
+      await _refreshMandatorySetupStatus();
+    } finally {
+      if (mounted) {
+        setState(() => _setupActionBusy = false);
+      }
+    }
+  }
+
+  Widget _buildMandatorySetupRow({
+    required _ConsolePalette pal,
+    required String title,
+    required String subtitle,
+    required bool granted,
+    String? actionLabel,
+    VoidCallback? onAction,
+    String? secondaryLabel,
+    VoidCallback? onSecondary,
+  }) {
+    final statusColor =
+        granted ? const Color(0xFF22C55E) : const Color(0xFFF59E0B);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: pal.recess,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: granted
+              ? const Color(0xFF22C55E).withOpacity(0.35)
+              : const Color(0xFFF59E0B).withOpacity(0.45),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            granted ? Icons.check_circle_rounded : Icons.lock_outline_rounded,
+            color: statusColor,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: pal.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: pal.steel,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (granted)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF22C55E).withOpacity(0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                translate('Granted'),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF22C55E),
+                ),
+              ),
+            )
+          else ...[
+            if (secondaryLabel != null && onSecondary != null) ...[
+              TextButton(
+                onPressed: _setupActionBusy ? null : onSecondary,
+                child: Text(
+                  secondaryLabel,
+                  style: TextStyle(fontSize: 11.5, color: pal.steel),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+            if (actionLabel != null && onAction != null)
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: pal.accent,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: const Size(0, 32),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: _setupActionBusy ? null : onAction,
+                child: Text(
+                  actionLabel,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMandatorySetupOverlay(_ConsolePalette pal) {
+    final installed = bind.mainIsInstalled();
+    final daemonOk = installed &&
+        bind.mainIsInstalledDaemon(prompt: false) &&
+        !svcStopped.value &&
+        _serviceRunning;
+
+    final List<Widget> rows = [];
+    if (isWindows) {
+      rows.add(
+        _buildMandatorySetupRow(
+          pal: pal,
+          title: translate('MetDesk Installation'),
+          subtitle: translate(
+              'Install MetDesk to Program Files with administrator privileges.'),
+          granted: installed,
+          actionLabel: translate('Install as Admin'),
+          onAction: () async {
+            await rustDeskWinManager.closeAllSubWindows();
+            bind.mainGotoInstall();
+          },
+        ),
+      );
+      rows.add(
+        _buildMandatorySetupRow(
+          pal: pal,
+          title: translate('Administrator System Service'),
+          subtitle: translate(
+              'Required for uninterrupted background access and controlling admin windows.'),
+          granted: daemonOk,
+          actionLabel: installed ? translate('Grant Admin & Start') : null,
+          onAction: installed ? _triggerEnsureService : null,
+        ),
+      );
+    } else if (isMacOS) {
+      final screenOk = bind.mainIsCanScreenRecording(prompt: false);
+      final accOk = bind.mainIsProcessTrusted(prompt: false);
+      final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
+
+      if (!installed) {
+        rows.add(
+          _buildMandatorySetupRow(
+            pal: pal,
+            title: translate('Move to Applications'),
+            subtitle: translate(
+                'Move MetDesk.app into /Applications and open it from there.'),
+            granted: false,
+            actionLabel: translate('Open Applications'),
+            onAction: () => launchUrl(Uri.file('/Applications')),
+          ),
+        );
+      }
+      rows.add(
+        _buildMandatorySetupRow(
+          pal: pal,
+          title: translate('Administrator System Service'),
+          subtitle: translate(
+              'Required for background connection and automatic startup.'),
+          granted: daemonOk,
+          actionLabel: installed ? translate('Grant Admin & Start') : null,
+          onAction: installed ? _triggerEnsureService : null,
+        ),
+      );
+      rows.add(
+        _buildMandatorySetupRow(
+          pal: pal,
+          title: translate('Screen Recording'),
+          subtitle: _screenAutoRepaired
+              ? translate(
+                  'Screen Recording permission was refreshed. Enable MetDesk in System Settings, then click Restart MetDesk.')
+              : translate('Required to share your screen during remote sessions.'),
+          granted: screenOk,
+          secondaryLabel: translate('Fix Screen Permission'),
+          onSecondary: () async {
+            final ok = await MacOSPermissionHelper.repairPermissions(
+              resetAll: false,
+              openSettings: true,
+            );
+            if (ok && mounted) {
+              setState(() => _screenAutoRepaired = true);
+              watchIsCanScreenRecording = true;
+              showToast(translate('Permissions reset'));
+            }
+          },
+          actionLabel: translate('Grant Permission'),
+          onAction: () {
+            watchIsCanScreenRecording = true;
+            bind.mainIsCanScreenRecording(prompt: true);
+            launchUrl(Uri.parse(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+          },
+        ),
+      );
+      rows.add(
+        _buildMandatorySetupRow(
+          pal: pal,
+          title: translate('Accessibility'),
+          subtitle:
+              translate('Required to control mouse and keyboard remotely.'),
+          granted: accOk,
+          actionLabel: translate('Grant Permission'),
+          onAction: () {
+            watchIsProcessTrust = true;
+            bind.mainIsProcessTrusted(prompt: true);
+            launchUrl(Uri.parse(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
+          },
+        ),
+      );
+      rows.add(
+        _buildMandatorySetupRow(
+          pal: pal,
+          title: translate('Input Monitoring'),
+          subtitle: translate(
+              'Required for reliable keyboard shortcuts and modifier keys.'),
+          granted: inputOk,
+          actionLabel: translate('Grant Permission'),
+          onAction: () {
+            watchIsInputMonitoring = true;
+            bind.mainIsCanInputMonitoring(prompt: true);
+            launchUrl(Uri.parse(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
+          },
+        ),
+      );
+    }
+
+    return Container(
+      color: pal.canvasBg.withOpacity(0.96),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Container(
+            width: 540,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: pal.panel,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: pal.accent.withOpacity(0.5), width: 1.4),
+              boxShadow: [
+                BoxShadow(
+                  color: pal.brandBlue.withOpacity(0.24),
+                  blurRadius: 32,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: pal.brandBlue.withOpacity(0.16),
+                    border: Border.all(color: pal.accent, width: 1.4),
+                  ),
+                  child: Icon(Icons.verified_user_rounded,
+                      size: 28, color: pal.accentLight),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  translate('Required Permissions & Admin Setup'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: pal.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  translate(
+                      'All required permissions and administrator service access must be enabled before MetDesk can be used.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: pal.steel,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                ...rows,
+                if (isMacOS) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => MacOSPermissionHelper.restartMetDesk(),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(translate('Restart MetDesk')),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

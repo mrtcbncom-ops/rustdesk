@@ -128,6 +128,7 @@ pub fn core_main() -> Option<CoreMainAction> {
     }
     #[cfg(target_os = "macos")]
     if args.is_empty() {
+        crate::platform::macos::ensure_service_running_on_launch();
         crate::platform::macos::ensure_default_autostart();
     }
     #[cfg(not(debug_assertions))]
@@ -172,6 +173,10 @@ pub fn core_main() -> Option<CoreMainAction> {
     if config::is_disable_installation() {
         args.retain(|arg| arg != "--install");
         flutter_args.retain(|arg| arg != "--install");
+    }
+    #[cfg(target_os = "windows")]
+    if args.is_empty() {
+        crate::platform::windows::ensure_service_running_on_launch();
     }
     if args.len() > 0 {
         if args[0] == "--version" {

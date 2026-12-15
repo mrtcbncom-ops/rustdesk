@@ -14,11 +14,11 @@ class MetDeskPolicyService {
 
   static const String policyUrl = 'http://91.98.206.2:21120/api/policy';
   static const String adminPanelUrl = 'http://91.98.206.2:21120/admin';
-  static const String currentVersion = '1.6.2';
+  static const String currentVersion = '1.6.3';
 
   final RxString localDeviceId = ''.obs;
-  final RxString minVersion = '1.6.2'.obs;
-  final RxString latestVersion = '1.6.2'.obs;
+  final RxString minVersion = '1.6.3'.obs;
+  final RxString latestVersion = '1.6.3'.obs;
   final RxString downloadWindows = ''.obs;
   final RxString downloadMacos = ''.obs;
   final RxSet<String> featureAllowedIds = <String>{}.obs;
@@ -101,7 +101,7 @@ class MetDeskPolicyService {
       if (res.statusCode == 200) {
         final body = await res.transform(utf8.decoder).join();
         final data = jsonDecode(body) as Map<String, dynamic>;
-        minVersion.value = (data['min_version'] ?? '1.6.2').toString().trim();
+        minVersion.value = (data['min_version'] ?? '1.6.3').toString().trim();
         latestVersion.value =
             (data['latest_version'] ?? currentVersion).toString().trim();
         downloadWindows.value = (data['download_windows'] ?? '').toString().trim();
@@ -207,6 +207,13 @@ if hdiutil attach -nobrowse -quiet -mountpoint "\$MNT" '$safeDmg'; then
       xattr -dr com.apple.quarantine "/Applications/MetDesk.app" 2>/dev/null || true
       hdiutil detach -quiet "\$MNT" 2>/dev/null || true
       rmdir "\$MNT" 2>/dev/null || true
+      killall MetDesk 2>/dev/null || true
+      sleep 0.6
+      UID_NUM="\$(id -u)"
+      if [ -f "/Library/LaunchAgents/com.carriez.MetDesk_server.plist" ]; then
+        launchctl bootout "gui/\$UID_NUM" "/Library/LaunchAgents/com.carriez.MetDesk_server.plist" 2>/dev/null || true
+        launchctl bootstrap "gui/\$UID_NUM" "/Library/LaunchAgents/com.carriez.MetDesk_server.plist" 2>/dev/null || launchctl load -w "/Library/LaunchAgents/com.carriez.MetDesk_server.plist" 2>/dev/null || true
+      fi
       open -n "/Applications/MetDesk.app"
       exit 0
     fi

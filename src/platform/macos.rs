@@ -339,13 +339,17 @@ pub fn is_installed_daemon(prompt: bool) -> bool {
                     crate::ipc::set_option("stop-service", "");
                     let uid = unsafe { hbb_common::libc::getuid() };
                     let domain = format!("gui/{uid}");
-                    let bootstrapped = std::process::Command::new("launchctl")
+                    let label = format!("{domain}/{}_server", crate::get_full_name());
+                    let _ = std::process::Command::new("/bin/launchctl")
+                        .args(["enable", &label])
+                        .status();
+                    let bootstrapped = std::process::Command::new("/bin/launchctl")
                         .args(["bootstrap", &domain, &agent_plist_file])
                         .status()
                         .map(|s| s.success())
                         .unwrap_or(false);
                     if !bootstrapped {
-                        std::process::Command::new("launchctl")
+                        std::process::Command::new("/bin/launchctl")
                             .args(["load", "-w", &agent_plist_file])
                             .status()
                             .ok();
@@ -1103,6 +1107,17 @@ pub fn stop_and_exit_app() -> bool {
     std::process::exit(0);
 }
 
+/// Checks whether the macOS background `--server` process is active for the
+/// current user without triggering `check_process(..., false)` root warnings
+/// or failing when launchd sets `XPC_SERVICE_NAME` in `argv[1]`.
+pub fn is_server_running_for_user() -> bool {
+    if crate::common::is_server_running() || crate::check_process("--server", true) {
+        return true;
+    }
+    let ipc_path = hbb_common::config::Config::ipc_path("");
+    std::os::unix::net::UnixStream::connect(&ipc_path).is_ok()
+}
+
 /// Ensures any stale `stop-service = 'Y'` is cleared and reloads the installed
 /// LaunchAgent when the user reopens MetDesk after exiting from the menu bar.
 pub fn ensure_service_running_on_launch() {
@@ -1113,10 +1128,15 @@ pub fn ensure_service_running_on_launch() {
 
     let agent = format!("{}_server.plist", crate::get_full_name());
     let agent_plist_file = format!("/Library/LaunchAgents/{}", agent);
-    if std::path::Path::new(&agent_plist_file).exists() && !crate::check_process("--server", false)
-    {
+    if std::path::Path::new(&agent_plist_file).exists() && !is_server_running_for_user() {
         let uid = unsafe { hbb_common::libc::getuid() };
         let domain = format!("gui/{uid}");
+        let label = format!("{domain}/{}_server", crate::get_full_name());
+        let _ = Command::new("/bin/launchctl")
+            .args(["enable", &label])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         let bootstrapped = Command::new("/bin/launchctl")
             .args(["bootstrap", &domain, &agent_plist_file])
             .stdout(Stdio::null())

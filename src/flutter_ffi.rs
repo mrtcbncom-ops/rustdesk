@@ -2811,7 +2811,7 @@ pub fn main_get_common(key: String) -> String {
         #[cfg(target_os = "macos")]
         {
             return (crate::platform::macos::is_installed_daemon(false)
-                && crate::check_process("--server", false)
+                && crate::platform::macos::is_server_running_for_user()
                 && config::Config::get_option("stop-service") != "Y")
                 .to_string();
         }

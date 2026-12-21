@@ -986,5 +986,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Switch connection", "Bağlantı değiştir"),
         ("Previous connection", "Önceki bağlantı"),
         ("Next connection", "Sonraki bağlantı"),
+        ("After enabling permissions in System Settings, click Restart MetDesk below for macOS to apply them.", "Sistem Ayarları'ndan izinleri açtıktan sonra macOS'un tanıması için aşağıdaki MetDesk'i Yeniden Başlat butonuna tıklayın."),
     ].iter().cloned().collect();
 }

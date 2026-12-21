@@ -944,8 +944,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final stopped = await mainGetBoolOption(kOptionStopService);
       if (isMacOS &&
           bind.mainIsCanScreenRecording(prompt: false) &&
-          bind.mainIsProcessTrusted(prompt: false) &&
-          bind.mainIsCanInputMonitoring(prompt: false)) {
+          bind.mainIsProcessTrusted(prompt: false)) {
         bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'Y');
       }
       final changed = !_setupChecked ||
@@ -984,8 +983,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           _serviceRunning;
       final screenOk = bind.mainIsCanScreenRecording(prompt: false);
       final accOk = bind.mainIsProcessTrusted(prompt: false);
-      final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
-      return !(installed && daemonOk && screenOk && accOk && inputOk);
+      // Do not permanently deadlock on IOHIDCheckAccess (Input Monitoring),
+      // which macOS caches per-process and frequently reports false for ad-hoc
+      // signed apps even when enabled in System Settings.
+      return !(installed && daemonOk && screenOk && accOk);
     }
     return false;
   }
@@ -1355,14 +1356,75 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 const SizedBox(height: 18),
                 ...rows,
                 if (isMacOS) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: pal.brandBlue.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: pal.accent.withOpacity(0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded,
+                            size: 16, color: pal.accentLight),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            translate(
+                                'After enabling permissions in System Settings, click Restart MetDesk below for macOS to apply them.'),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: pal.textPrimary,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
-                      OutlinedButton.icon(
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: pal.accent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
                         onPressed: () => MacOSPermissionHelper.restartMetDesk(),
                         icon: const Icon(Icons.refresh_rounded, size: 16),
                         label: Text(translate('Restart MetDesk')),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        onPressed: () async {
+                          final ok =
+                              await MacOSPermissionHelper.repairPermissions(
+                            resetAll: true,
+                            openSettings: true,
+                          );
+                          if (ok && mounted) {
+                            setState(() => _screenAutoRepaired = true);
+                            watchIsCanScreenRecording = true;
+                            watchIsProcessTrust = true;
+                            watchIsInputMonitoring = true;
+                            showToast(translate('Permissions reset'));
+                          }
+                        },
+                        icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                        label: Text(translate('Reset All Permissions')),
                       ),
                     ],
                   ),

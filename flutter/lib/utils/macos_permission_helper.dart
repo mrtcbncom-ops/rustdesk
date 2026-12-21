@@ -36,6 +36,11 @@ class MacOSPermissionHelper {
   }) async {
     if (!isMacOS) return false;
     try {
+      // Clear any leftover macOS quarantine attribute so TCC always binds to
+      // the real /Applications/MetDesk.app bundle rather than a translocated path.
+      final appPath = resolveAppBundlePath();
+      await Process.run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', appPath]);
+
       final service = resetAll ? 'All' : 'ScreenCapture';
       await Process.run('/usr/bin/tccutil', ['reset', service, bundleId]);
       await bind.mainSetLocalOption(key: 'permissions-setup-done', value: 'N');

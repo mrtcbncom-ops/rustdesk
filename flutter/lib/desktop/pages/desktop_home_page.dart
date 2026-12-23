@@ -3883,6 +3883,17 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
         return;
       }
       if (pass.isNotEmpty) {
+        // Ensure permanent password works immediately without requiring click-approval first.
+        final approveMode = await bind.mainGetOption(key: kOptionApproveMode);
+        if (approveMode == 'click') {
+          await bind.mainSetOption(key: kOptionApproveMode, value: '');
+        }
+        final verifyMethod =
+            await bind.mainGetOption(key: kOptionVerificationMethod);
+        if (verifyMethod == 'use-temporary-password') {
+          await bind.mainSetOption(
+              key: kOptionVerificationMethod, value: 'use-permanent-password');
+        }
         notEmptyCallback?.call();
       }
       close();

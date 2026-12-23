@@ -1,4 +1,4 @@
-name: MetDesk Release Build (Windows x64 + macOS)
+name: MetDesk Release Build (Windows x64 + macOS + iOS)
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       include-ios:
         description: "Also build iOS IPA (slower)"
         type: boolean
-        default: false
+        default: true
   push:
     tags:
       - 'metdesk-v*'

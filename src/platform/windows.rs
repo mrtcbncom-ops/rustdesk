@@ -1823,6 +1823,10 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         "
 {uninstall_str}
 chcp 65001
+sc stop \"{app_name}\" >nul 2>&1
+sc delete \"{app_name}\" >nul 2>&1
+rd /s /q \"{path}\" >nul 2>&1
+rd /s /q \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\" >nul 2>&1
 md \"{path}\"
 {copy_exe}
 reg add \"{subkey}\" /f

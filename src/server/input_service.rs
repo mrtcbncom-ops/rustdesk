@@ -625,9 +625,14 @@ fn is_relative_mouse_active(conn: i32) -> bool {
 /// This must be called when an authenticated connection is dropped (during connection teardown)
 /// to avoid leaking the connection id in `RELATIVE_MOUSE_CONNS` (a `Mutex<HashSet<i32>>`).
 /// Callers are responsible for invoking this on disconnect.
+lazy_static::lazy_static! {
+    static ref PEER_CURSOR_POS: Mutex<HashMap<i32, (i32, i32)>> = Default::default();
+}
+
 #[inline]
 pub(crate) fn clear_relative_mouse_active(conn: i32) {
     set_relative_mouse_active(conn, false);
+    PEER_CURSOR_POS.lock().unwrap().remove(&conn);
 }
 
 static EXITING: AtomicBool = AtomicBool::new(false);
@@ -1334,6 +1339,7 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
             #[cfg(not(target_os = "linux"))]
             let (mx, my) = (evt.x, evt.y);
             en.mouse_move_to(mx, my);
+            PEER_CURSOR_POS.lock().unwrap().insert(conn, (mx, my));
             // Only the uinput point is in the layout space the calibration measures in.
             #[cfg(all(target_os = "linux", feature = "drm"))]
             if uinput {
@@ -1376,24 +1382,31 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
                 };
             }
         }
-        MOUSE_TYPE_DOWN => match buttons {
-            MOUSE_BUTTON_LEFT => {
-                allow_err!(en.mouse_down(MouseButton::Left));
+        MOUSE_TYPE_DOWN => {
+            if !is_relative_mouse_active(conn) {
+                if let Some((px, py)) = PEER_CURSOR_POS.lock().unwrap().get(&conn).copied() {
+                    en.mouse_move_to(px, py);
+                }
             }
-            MOUSE_BUTTON_RIGHT => {
-                allow_err!(en.mouse_down(MouseButton::Right));
+            match buttons {
+                MOUSE_BUTTON_LEFT => {
+                    allow_err!(en.mouse_down(MouseButton::Left));
+                }
+                MOUSE_BUTTON_RIGHT => {
+                    allow_err!(en.mouse_down(MouseButton::Right));
+                }
+                MOUSE_BUTTON_WHEEL => {
+                    allow_err!(en.mouse_down(MouseButton::Middle));
+                }
+                MOUSE_BUTTON_BACK => {
+                    allow_err!(en.mouse_down(MouseButton::Back));
+                }
+                MOUSE_BUTTON_FORWARD => {
+                    allow_err!(en.mouse_down(MouseButton::Forward));
+                }
+                _ => {}
             }
-            MOUSE_BUTTON_WHEEL => {
-                allow_err!(en.mouse_down(MouseButton::Middle));
-            }
-            MOUSE_BUTTON_BACK => {
-                allow_err!(en.mouse_down(MouseButton::Back));
-            }
-            MOUSE_BUTTON_FORWARD => {
-                allow_err!(en.mouse_down(MouseButton::Forward));
-            }
-            _ => {}
-        },
+        }
         MOUSE_TYPE_UP => match buttons {
             MOUSE_BUTTON_LEFT => {
                 en.mouse_up(MouseButton::Left);

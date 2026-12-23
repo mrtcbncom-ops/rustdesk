@@ -423,6 +423,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("lowercase", "küçük harf"),
         ("digit", "rakam"),
         ("special character", "özel karakter"),
+        ("length>=4", "uzunluk>=4"),
         ("length>=8", "uzunluk>=8"),
         ("Weak", "Zayıf"),
         ("Medium", "Orta"),

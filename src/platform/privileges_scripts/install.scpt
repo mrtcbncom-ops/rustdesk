@@ -4,7 +4,7 @@ on run {daemon_file, agent_file, user}
   set prefs_toml to quoted form of (prefs_dir & "RustDesk.toml")
   set prefs2_toml to quoted form of (prefs_dir & "RustDesk2.toml")
 
-  set sh0 to "xattr -dr com.apple.quarantine /Applications/RustDesk.app 2>/dev/null || true; mkdir -p /var/root/Library/Preferences/com.carriez.RustDesk;"
+  set sh0 to "launchctl bootout system/com.carriez.RustDesk_service 2>/dev/null || launchctl unload -w /Library/LaunchDaemons/com.carriez.RustDesk_service.plist 2>/dev/null || true; rm -f /Library/LaunchDaemons/com.carriez.RustDesk_service.plist /Library/LaunchAgents/com.carriez.RustDesk_server.plist; rm -rf /var/root/Library/Preferences/com.carriez.RustDesk /tmp/RustDesk; xattr -dr com.apple.quarantine /Applications/RustDesk.app 2>/dev/null || true; mkdir -p /var/root/Library/Preferences/com.carriez.RustDesk;"
 
   set sh1 to "echo " & quoted form of daemon_file & " > /Library/LaunchDaemons/com.carriez.RustDesk_service.plist && chown root:wheel /Library/LaunchDaemons/com.carriez.RustDesk_service.plist;"
 

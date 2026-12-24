@@ -178,6 +178,16 @@ pub fn core_main() -> Option<CoreMainAction> {
     if args.is_empty() {
         crate::platform::windows::ensure_service_running_on_launch();
     }
+    #[cfg(target_os = "macos")]
+    if args.is_empty() {
+        if config::Config::get_option("last-ui-version") != crate::VERSION {
+            config::Config::set_option("last-ui-version".into(), crate::VERSION.into());
+            let app_name = crate::get_app_name();
+            let _ = std::process::Command::new("pkill")
+                .args(["-9", "-f", &format!("{app_name}.*--server")])
+                .status();
+        }
+    }
     if args.len() > 0 {
         if args[0] == "--version" {
             println!("{}", crate::VERSION);

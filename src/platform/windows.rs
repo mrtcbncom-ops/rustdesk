@@ -1824,6 +1824,8 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
 {uninstall_str}
 chcp 65001
 sc stop \"{app_name}\" >nul 2>&1
+timeout /t 2 /nobreak >nul
+powershell -NoProfile -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='{app_name}.exe'\\\" | Where-Object {{ $_.CommandLine -match '--service|--server|--tray' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}\" >nul 2>&1
 sc delete \"{app_name}\" >nul 2>&1
 rd /s /q \"{path}\" >nul 2>&1
 rd /s /q \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\" >nul 2>&1

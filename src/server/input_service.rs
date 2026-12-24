@@ -21,7 +21,7 @@ use std::sync::mpsc;
 use std::{
     convert::TryFrom,
     ops::{Deref, DerefMut},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicI64, Ordering},
     thread,
     time::{self, Duration, Instant},
 };
@@ -345,11 +345,29 @@ pub fn new_window_focus() -> GenericService {
     svc.sp
 }
 
+static LAST_LOCAL_MOUSE_MOVE: AtomicI64 = AtomicI64::new(0);
+const LOCAL_MOUSE_PRIORITY_MS: i64 = 600;
+const REMOTE_MOVE_ECHO_WINDOW_MS: i64 = 120;
+
 #[inline]
 fn update_last_cursor_pos(x: i32, y: i32) {
     let mut lock = LATEST_SYS_CURSOR_POS.lock().unwrap();
     if lock.1 .0 != x || lock.1 .1 != y {
-        (lock.0, lock.1) = (Some(Instant::now()), (x, y))
+        let prev = lock.1;
+        (lock.0, lock.1) = (Some(Instant::now()), (x, y));
+        drop(lock);
+        if x != INVALID_CURSOR_POS
+            && y != INVALID_CURSOR_POS
+            && prev.0 != INVALID_CURSOR_POS
+            && prev.1 != INVALID_CURSOR_POS
+        {
+            let now = get_time();
+            let peer = LATEST_PEER_INPUT_CURSOR.lock().unwrap().clone();
+            let near_peer = (peer.x - x).abs() <= 10 && (peer.y - y).abs() <= 10;
+            if now - peer.time >= REMOTE_MOVE_ECHO_WINDOW_MS && !near_peer {
+                LAST_LOCAL_MOUSE_MOVE.store(now, Ordering::Relaxed);
+            }
+        }
     }
 }
 
@@ -1338,8 +1356,12 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
             };
             #[cfg(not(target_os = "linux"))]
             let (mx, my) = (evt.x, evt.y);
-            en.mouse_move_to(mx, my);
             PEER_CURSOR_POS.lock().unwrap().insert(conn, (mx, my));
+            let now = get_time();
+            if now - LAST_LOCAL_MOUSE_MOVE.load(Ordering::Relaxed) < LOCAL_MOUSE_PRIORITY_MS {
+                return;
+            }
+            en.mouse_move_to(mx, my);
             // Only the uinput point is in the layout space the calibration measures in.
             #[cfg(all(target_os = "linux", feature = "drm"))]
             if uinput {
@@ -1347,7 +1369,7 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
             }
             *LATEST_PEER_INPUT_CURSOR.lock().unwrap() = Input {
                 conn,
-                time: get_time(),
+                time: now,
                 x: mx,
                 y: my,
             };
@@ -1383,9 +1405,23 @@ pub fn handle_mouse_simulation_(evt: &MouseEvent, conn: i32) {
             }
         }
         MOUSE_TYPE_DOWN => {
+            LAST_LOCAL_MOUSE_MOVE.store(0, Ordering::Relaxed);
             if !is_relative_mouse_active(conn) {
                 if let Some((px, py)) = PEER_CURSOR_POS.lock().unwrap().get(&conn).copied() {
-                    en.mouse_move_to(px, py);
+                    let (_, (sx, sy)) = *LATEST_SYS_CURSOR_POS.lock().unwrap();
+                    if sx == INVALID_CURSOR_POS
+                        || sy == INVALID_CURSOR_POS
+                        || (sx - px).abs() > 2
+                        || (sy - py).abs() > 2
+                    {
+                        en.mouse_move_to(px, py);
+                        *LATEST_PEER_INPUT_CURSOR.lock().unwrap() = Input {
+                            conn,
+                            time: get_time(),
+                            x: px,
+                            y: py,
+                        };
+                    }
                 }
             }
             match buttons {

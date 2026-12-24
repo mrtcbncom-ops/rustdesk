@@ -462,6 +462,8 @@ class InputModel {
   int _pressedMouseButtons = 0;
   Offset lastMousePos = Offset.zero;
   int _lastWheelTsUs = 0;
+  double _macToWinScrollAccumX = 0.0;
+  double _macToWinScrollAccumY = 0.0;
 
   // Wheel acceleration thresholds.
   static const int _wheelAccelFastThresholdUs = 40000; // 40ms
@@ -1488,6 +1490,8 @@ class InputModel {
     _pointerMovedAfterEnter = false;
     _pointerInsideImage = enter;
     _lastWheelTsUs = 0;
+    _macToWinScrollAccumX = 0.0;
+    _macToWinScrollAccumY = 0.0;
 
     // Track active model for side button events (Linux).
     if (enter) {
@@ -2026,6 +2030,37 @@ class InputModel {
             accel = 2;
           }
         }
+      }
+      if (isMacOS && peerPlatform == kPeerPlatformWindows) {
+        if (dtUs > 200000) {
+          _macToWinScrollAccumX = 0.0;
+          _macToWinScrollAccumY = 0.0;
+        }
+        _macToWinScrollAccumX += rawDx;
+        _macToWinScrollAccumY += rawDy;
+        const double detentPx = 24.0;
+        var dx = 0;
+        var dy = 0;
+        if (_macToWinScrollAccumX.abs() > _macToWinScrollAccumY.abs()) {
+          if (_macToWinScrollAccumX.abs() >= detentPx) {
+            dx = _macToWinScrollAccumX > 0 ? -1 : 1;
+            _macToWinScrollAccumX = 0.0;
+            _macToWinScrollAccumY = 0.0;
+          }
+        } else {
+          if (_macToWinScrollAccumY.abs() >= detentPx) {
+            dy = _macToWinScrollAccumY > 0 ? -1 : 1;
+            _macToWinScrollAccumX = 0.0;
+            _macToWinScrollAccumY = 0.0;
+          }
+        }
+        if (dx == 0 && dy == 0) {
+          return;
+        }
+        bind.sessionSendMouse(
+            sessionId: sessionId,
+            msg: '{"type": "wheel", "x": "$dx", "y": "$dy"}');
+        return;
       }
       var dx = rawDx.toInt();
       var dy = rawDy.toInt();

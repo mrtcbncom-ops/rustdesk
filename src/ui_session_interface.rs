@@ -779,9 +779,133 @@ impl<T: InvokeUiSession> Session<T> {
 
         let mut msg = evt.clone();
         self.swap_modifier_key(&mut msg);
+
+        #[cfg(target_os = "macos")]
+        if !self.get_toggle_option("allow_swap_key".to_string())
+            && self.peer_platform().eq_ignore_ascii_case("windows")
+        {
+            if self.try_send_mac_cmd_cv_to_windows(&mut msg) {
+                return;
+            }
+        }
+
         let mut msg_out = Message::new();
         msg_out.set_key_event(msg);
         self.send(Data::Message(msg_out));
+    }
+
+    #[cfg(target_os = "macos")]
+    fn try_send_mac_cmd_cv_to_windows(&self, msg: &mut KeyEvent) -> bool {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static MAC_CMD_HELD: AtomicBool = AtomicBool::new(false);
+        static MAC_CMD_CV_CTRL_DOWN: AtomicBool = AtomicBool::new(false);
+
+        let mode = msg.mode.enum_value_or_default();
+        if mode == KeyboardMode::Map {
+            let code = msg.chr();
+            if code != 0 {
+                let key = rdev::win_key_from_scancode(code);
+                if matches!(key, rdev::Key::MetaLeft | rdev::Key::MetaRight) {
+                    MAC_CMD_HELD.store(msg.down, Ordering::SeqCst);
+                    if !msg.down && MAC_CMD_CV_CTRL_DOWN.swap(false, Ordering::SeqCst) {
+                        if let Some(ctrl_code) =
+                            rdev::win_scancode_from_key(rdev::Key::ControlLeft)
+                        {
+                            let mut ctrl_up = KeyEvent::new();
+                            ctrl_up.mode = KeyboardMode::Map.into();
+                            ctrl_up.down = false;
+                            ctrl_up.set_chr(ctrl_code);
+                            let mut out = Message::new();
+                            out.set_key_event(ctrl_up);
+                            self.send(Data::Message(out));
+                        }
+                    }
+                    return false;
+                }
+                if matches!(key, rdev::Key::KeyC | rdev::Key::KeyV)
+                    && (MAC_CMD_HELD.load(Ordering::SeqCst)
+                        || MAC_CMD_CV_CTRL_DOWN.load(Ordering::SeqCst))
+                {
+                    if msg.down {
+                        if let Some(meta_code) =
+                            rdev::win_scancode_from_key(rdev::Key::MetaLeft)
+                        {
+                            let mut meta_up = KeyEvent::new();
+                            meta_up.mode = KeyboardMode::Map.into();
+                            meta_up.down = false;
+                            meta_up.set_chr(meta_code);
+                            let mut out = Message::new();
+                            out.set_key_event(meta_up);
+                            self.send(Data::Message(out));
+                        }
+                        if let Some(ctrl_code) =
+                            rdev::win_scancode_from_key(rdev::Key::ControlLeft)
+                        {
+                            let mut ctrl_down = KeyEvent::new();
+                            ctrl_down.mode = KeyboardMode::Map.into();
+                            ctrl_down.down = true;
+                            ctrl_down.set_chr(ctrl_code);
+                            let mut out = Message::new();
+                            out.set_key_event(ctrl_down);
+                            self.send(Data::Message(out));
+                            MAC_CMD_CV_CTRL_DOWN.store(true, Ordering::SeqCst);
+                        }
+                        let mut out = Message::new();
+                        out.set_key_event(msg.clone());
+                        self.send(Data::Message(out));
+                        return true;
+                    } else {
+                        let mut out = Message::new();
+                        out.set_key_event(msg.clone());
+                        self.send(Data::Message(out));
+                        if MAC_CMD_CV_CTRL_DOWN.swap(false, Ordering::SeqCst) {
+                            if let Some(ctrl_code) =
+                                rdev::win_scancode_from_key(rdev::Key::ControlLeft)
+                            {
+                                let mut ctrl_up = KeyEvent::new();
+                                ctrl_up.mode = KeyboardMode::Map.into();
+                                ctrl_up.down = false;
+                                ctrl_up.set_chr(ctrl_code);
+                                let mut out = Message::new();
+                                out.set_key_event(ctrl_up);
+                                self.send(Data::Message(out));
+                            }
+                        }
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Legacy / Translate mode: map Meta+C / Meta+V to Control+C / Control+V
+        let has_meta = msg.modifiers.iter().any(|ck| {
+            matches!(
+                ck.enum_value_or_default(),
+                ControlKey::Meta | ControlKey::RWin
+            )
+        });
+        if has_meta {
+            let is_cv = matches!(
+                msg.chr(),
+                c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
+            ) || msg.unicode().eq_ignore_ascii_case("c")
+                || msg.unicode().eq_ignore_ascii_case("v");
+            if is_cv {
+                msg.modifiers = msg
+                    .modifiers
+                    .iter()
+                    .map(|ck| {
+                        let ck = match ck.enum_value_or_default() {
+                            ControlKey::Meta | ControlKey::RWin => ControlKey::Control,
+                            other => other,
+                        };
+                        hbb_common::protobuf::EnumOrUnknown::new(ck)
+                    })
+                    .collect();
+            }
+        }
+        false
     }
 
     pub fn send_chat(&self, text: String) {

@@ -889,8 +889,11 @@ impl<T: InvokeUiSession> Session<T> {
             let is_cv = matches!(
                 msg.chr(),
                 c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
-            ) || msg.unicode().eq_ignore_ascii_case("c")
-                || msg.unicode().eq_ignore_ascii_case("v");
+            ) || matches!(
+                msg.unicode(),
+                c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
+            ) || msg.seq().eq_ignore_ascii_case("c")
+                || msg.seq().eq_ignore_ascii_case("v");
             if is_cv {
                 msg.modifiers = msg
                     .modifiers

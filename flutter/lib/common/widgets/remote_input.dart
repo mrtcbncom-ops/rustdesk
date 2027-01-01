@@ -91,6 +91,10 @@ class _RawTouchGestureDetectorRegionState
   // Timestamp of the last long press event.
   int _cacheLongPressPositionTs = 0;
   double _mouseScrollIntegral = 0; // mouse scroll speed controller
+  double _twoFingerScrollAccum = 0;
+  double _threeFingerDxAccum = 0;
+  double _threeFingerDyAccum = 0;
+  int _lastThreeFingerGestureMs = 0;
   double _scale = 1;
 
   // Workaround tap down event when two fingers are used to scale(mobile)
@@ -488,6 +492,18 @@ class _RawTouchGestureDetectorRegionState
       }
     } else {
       // mobile
+      if (ffiModel.pi.platform == kPeerPlatformMacOS &&
+          (d.scale - 1.0).abs() <= 0.06) {
+        _twoFingerScrollAccum += d.focalPointDelta.dy / 10.0;
+        if (_twoFingerScrollAccum >= 1.0) {
+          inputModel.scroll(1);
+          _twoFingerScrollAccum = 0;
+        } else if (_twoFingerScrollAccum <= -1.0) {
+          inputModel.scroll(-1);
+          _twoFingerScrollAccum = 0;
+        }
+        return;
+      }
       ffi.canvasModel.updateScale(d.scale / _scale, d.focalPoint);
       _scale = d.scale;
       ffi.canvasModel.panX(d.focalPointDelta.dx);
@@ -508,6 +524,7 @@ class _RawTouchGestureDetectorRegionState
     } else {
       // mobile
       _scale = 1;
+      _twoFingerScrollAccum = 0;
       // No idea why we need to set the view style to "" here.
       // bind.sessionSetViewStyle(sessionId: sessionId, value: "");
     }
@@ -520,6 +537,51 @@ class _RawTouchGestureDetectorRegionState
   get onThreeFingerVerticalDragUpdate => ffi.ffiModel.isPeerAndroid
       ? null
       : (d) {
+          if (isMobile && ffiModel.pi.platform == kPeerPlatformMacOS) {
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            if (nowMs - _lastThreeFingerGestureMs < 450) {
+              return;
+            }
+            _threeFingerDxAccum += d.delta.dx;
+            _threeFingerDyAccum += d.delta.dy;
+            const double threshold = 55.0;
+            if (_threeFingerDxAccum.abs() >= threshold &&
+                _threeFingerDxAccum.abs() >= _threeFingerDyAccum.abs()) {
+              final key = _threeFingerDxAccum > 0 ? 'VK_LEFT' : 'VK_RIGHT';
+              _threeFingerDxAccum = 0;
+              _threeFingerDyAccum = 0;
+              _lastThreeFingerGestureMs = nowMs;
+              bind.sessionInputKey(
+                sessionId: sessionId,
+                name: key,
+                down: false,
+                press: true,
+                alt: false,
+                ctrl: true,
+                shift: false,
+                command: false,
+              );
+              return;
+            }
+            if (_threeFingerDyAccum <= -threshold &&
+                _threeFingerDyAccum.abs() > _threeFingerDxAccum.abs()) {
+              _threeFingerDxAccum = 0;
+              _threeFingerDyAccum = 0;
+              _lastThreeFingerGestureMs = nowMs;
+              bind.sessionInputKey(
+                sessionId: sessionId,
+                name: 'VK_UP',
+                down: false,
+                press: true,
+                alt: false,
+                ctrl: true,
+                shift: false,
+                command: false,
+              );
+              return;
+            }
+            return;
+          }
           _mouseScrollIntegral += d.delta.dy / 4;
           if (_mouseScrollIntegral > 1) {
             inputModel.scroll(1);

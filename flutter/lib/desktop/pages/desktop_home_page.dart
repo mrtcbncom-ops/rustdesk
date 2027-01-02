@@ -525,10 +525,64 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     } catch (_) {}
   }
 
+  bool _optionalUpdatePrompted = false;
+  Worker? _policyUpdateWorker;
+
+  void _maybeShowOptionalUpdatePopup() {
+    if (!mounted || _optionalUpdatePrompted) return;
+    final policy = MetDeskPolicyService.instance;
+    if (!policy.loaded.value ||
+        policy.isForceUpdateRequired ||
+        !policy.hasOptionalUpdate) {
+      return;
+    }
+    _optionalUpdatePrompted = true;
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.system_update_alt_rounded,
+                color: Theme.of(ctx).colorScheme.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${translate("Update")} v${policy.latestVersion.value}',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Yeni bir MetDesk sürümü mevcut (v${MetDeskPolicyService.currentVersion} → v${policy.latestVersion.value}).\nGüncelleme zorunlu değil, ancak en yeni özellikler ve düzeltmeler için güncellemeniz önerilir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(translate('Later')),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              policy.downloadAndInstallUpdate();
+            },
+            child: Text(translate('Update')),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     MetDeskPolicyService.instance.ensureStarted();
+    _policyUpdateWorker = ever(MetDeskPolicyService.instance.loaded, (_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeShowOptionalUpdatePopup();
+      });
+    });
     _confRoomCode = _generateConfDigits();
     _remoteIdFocus.addListener(() {
       if (mounted) {
@@ -551,6 +605,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     windowManager.addListener(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _maybeShowOptionalUpdatePopup();
       bind.mainLoadRecentPeers();
       bind.mainLoadFavPeers();
       bind.mainLoadLanPeers();
@@ -818,6 +873,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   @override
   void dispose() {
+    _policyUpdateWorker?.dispose();
     _uniLinksSubscription?.cancel();
     _updateTimer?.cancel();
     _onlineQueryTimer?.cancel();

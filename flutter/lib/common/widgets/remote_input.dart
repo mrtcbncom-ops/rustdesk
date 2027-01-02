@@ -476,6 +476,20 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
 
+    if (isMobile &&
+        ffiModel.pi.platform == kPeerPlatformMacOS &&
+        (d.scale - 1.0).abs() <= 0.15) {
+      _twoFingerScrollAccum += d.focalPointDelta.dy / 6.0;
+      if (_twoFingerScrollAccum >= 1.0) {
+        inputModel.scroll(1);
+        _twoFingerScrollAccum = 0;
+      } else if (_twoFingerScrollAccum <= -1.0) {
+        inputModel.scroll(-1);
+        _twoFingerScrollAccum = 0;
+      }
+      return;
+    }
+
     if (canvasLocked) return;
 
     if ((isDesktop || isWebDesktop)) {
@@ -492,18 +506,6 @@ class _RawTouchGestureDetectorRegionState
       }
     } else {
       // mobile
-      if (ffiModel.pi.platform == kPeerPlatformMacOS &&
-          (d.scale - 1.0).abs() <= 0.06) {
-        _twoFingerScrollAccum += d.focalPointDelta.dy / 10.0;
-        if (_twoFingerScrollAccum >= 1.0) {
-          inputModel.scroll(1);
-          _twoFingerScrollAccum = 0;
-        } else if (_twoFingerScrollAccum <= -1.0) {
-          inputModel.scroll(-1);
-          _twoFingerScrollAccum = 0;
-        }
-        return;
-      }
       ffi.canvasModel.updateScale(d.scale / _scale, d.focalPoint);
       _scale = d.scale;
       ffi.canvasModel.panX(d.focalPointDelta.dx);
@@ -544,7 +546,7 @@ class _RawTouchGestureDetectorRegionState
             }
             _threeFingerDxAccum += d.delta.dx;
             _threeFingerDyAccum += d.delta.dy;
-            const double threshold = 55.0;
+            const double threshold = 35.0;
             if (_threeFingerDxAccum.abs() >= threshold &&
                 _threeFingerDxAccum.abs() >= _threeFingerDyAccum.abs()) {
               final key = _threeFingerDxAccum > 0 ? 'VK_LEFT' : 'VK_RIGHT';
@@ -647,7 +649,15 @@ class _RawTouchGestureDetectorRegionState
           ..onTwoFingerScaleStart = onTwoFingerScaleStart
           ..onTwoFingerScaleUpdate = onTwoFingerScaleUpdate
           ..onTwoFingerScaleEnd = onTwoFingerScaleEnd
-          ..onThreeFingerVerticalDragUpdate = onThreeFingerVerticalDragUpdate;
+          ..onThreeFingerVerticalDragStart = ((_) {
+            _threeFingerDxAccum = 0;
+            _threeFingerDyAccum = 0;
+          })
+          ..onThreeFingerVerticalDragUpdate = onThreeFingerVerticalDragUpdate
+          ..onThreeFingerVerticalDragEnd = ((_) {
+            _threeFingerDxAccum = 0;
+            _threeFingerDyAccum = 0;
+          });
       }),
     };
   }

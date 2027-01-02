@@ -878,34 +878,92 @@ impl<T: InvokeUiSession> Session<T> {
             return false;
         }
 
-        // Legacy / Translate mode: map Meta+C / Meta+V to Control+C / Control+V
+        // Translate / Legacy mode: track ControlKey::Meta/RWin and map Meta+C/V to Control+C/V
+        if let Some(key_event::Union::ControlKey(ck)) = msg.union {
+            let ck = ck.enum_value_or_default();
+            if matches!(ck, ControlKey::Meta | ControlKey::RWin) {
+                MAC_CMD_HELD.store(msg.down, Ordering::SeqCst);
+                if !msg.down && MAC_CMD_CV_CTRL_DOWN.swap(false, Ordering::SeqCst) {
+                    let mut ctrl_up = KeyEvent::new();
+                    ctrl_up.mode = mode.into();
+                    ctrl_up.down = false;
+                    ctrl_up.set_control_key(ControlKey::Control);
+                    let mut out = Message::new();
+                    out.set_key_event(ctrl_up);
+                    self.send(Data::Message(out));
+                }
+                return false;
+            }
+        }
+
         let has_meta = msg.modifiers.iter().any(|ck| {
             matches!(
                 ck.enum_value_or_default(),
                 ControlKey::Meta | ControlKey::RWin
             )
         });
-        if has_meta {
-            let is_cv = matches!(
-                msg.chr(),
-                c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
-            ) || matches!(
-                msg.unicode(),
-                c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
-            ) || msg.seq().eq_ignore_ascii_case("c")
-                || msg.seq().eq_ignore_ascii_case("v");
-            if is_cv {
-                msg.modifiers = msg
-                    .modifiers
-                    .iter()
-                    .map(|ck| {
-                        let ck = match ck.enum_value_or_default() {
-                            ControlKey::Meta | ControlKey::RWin => ControlKey::Control,
-                            other => other,
-                        };
-                        hbb_common::protobuf::EnumOrUnknown::new(ck)
-                    })
-                    .collect();
+        let is_cv = matches!(
+            msg.chr(),
+            c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
+        ) || matches!(
+            msg.unicode(),
+            c if c == 'c' as u32 || c == 'C' as u32 || c == 'v' as u32 || c == 'V' as u32
+        ) || msg.seq().eq_ignore_ascii_case("c")
+            || msg.seq().eq_ignore_ascii_case("v");
+
+        if is_cv
+            && (has_meta
+                || MAC_CMD_HELD.load(Ordering::SeqCst)
+                || MAC_CMD_CV_CTRL_DOWN.load(Ordering::SeqCst))
+        {
+            msg.modifiers = msg
+                .modifiers
+                .iter()
+                .map(|ck| {
+                    let ck = match ck.enum_value_or_default() {
+                        ControlKey::Meta | ControlKey::RWin => ControlKey::Control,
+                        other => other,
+                    };
+                    hbb_common::protobuf::EnumOrUnknown::new(ck)
+                })
+                .collect();
+
+            if msg.down {
+                let mut meta_up = KeyEvent::new();
+                meta_up.mode = mode.into();
+                meta_up.down = false;
+                meta_up.set_control_key(ControlKey::Meta);
+                let mut out = Message::new();
+                out.set_key_event(meta_up);
+                self.send(Data::Message(out));
+
+                let mut ctrl_down = KeyEvent::new();
+                ctrl_down.mode = mode.into();
+                ctrl_down.down = true;
+                ctrl_down.set_control_key(ControlKey::Control);
+                let mut out = Message::new();
+                out.set_key_event(ctrl_down);
+                self.send(Data::Message(out));
+                MAC_CMD_CV_CTRL_DOWN.store(true, Ordering::SeqCst);
+
+                let mut out = Message::new();
+                out.set_key_event(msg.clone());
+                self.send(Data::Message(out));
+                return true;
+            } else {
+                let mut out = Message::new();
+                out.set_key_event(msg.clone());
+                self.send(Data::Message(out));
+                if MAC_CMD_CV_CTRL_DOWN.swap(false, Ordering::SeqCst) {
+                    let mut ctrl_up = KeyEvent::new();
+                    ctrl_up.mode = mode.into();
+                    ctrl_up.down = false;
+                    ctrl_up.set_control_key(ControlKey::Control);
+                    let mut out = Message::new();
+                    out.set_key_event(ctrl_up);
+                    self.send(Data::Message(out));
+                }
+                return true;
             }
         }
         false
